@@ -22,4 +22,9 @@ public class HistorialTransaccionesRequestDTO {
     @Min(value = 1, message = "El limite minimo es 1")
     @Max(value = 100, message = "El limite maximo es 100")
     private Integer limite;
+
+    @Min(value = 0, message = "La pagina minima es 0")
+    private Integer pagina;
+
+    private Boolean soloExitosas;
 }

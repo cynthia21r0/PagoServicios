@@ -19,4 +19,5 @@ public class AuthResponse {
     private Boolean primerRegistro2FA;
     private String telefonoEnmascarado;
     private String correoEnmascarado;
+    private Boolean sesionActivaEnOtroDispositivo;
 }

@@ -13,8 +13,9 @@ public class OpenApi {
     @Bean
     public OpenAPI openAPI(){
         return new OpenAPI()
+                .addServersItem(new Server().url("http://localhost:8081").description("Desarrollo Local (8081)"))
+                .addServersItem(new Server().url("http://localhost:8080").description("Desarrollo Local (8080)"))
                 .addServersItem(new Server().url("https://gesto-pago-api.onrender.com").description("Producción (Render)"))
-                .addServersItem(new Server().url("http://localhost:8080").description("Desarrollo Local"))
                 .addSecurityItem(new SecurityRequirement().addList("Bearer Authentication"))
                 .components(new Components().addSecuritySchemes("Bearer Authentication", createAPIKeyScheme()));
     }
