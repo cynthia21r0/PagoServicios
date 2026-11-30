@@ -1,19 +1,26 @@
 package com.proyecto.servicios.service.Impl;
 
+import com.proyecto.servicios.entity.gestopago.CatalogoProducto;
+import com.proyecto.servicios.entity.onboarding.Cuenta;
 import com.proyecto.servicios.entity.transaccion.EstatusTransaccion;
 import com.proyecto.servicios.entity.transaccion.Transaccion;
 import com.proyecto.servicios.exception.CuentaInactivaException;
 import com.proyecto.servicios.exception.MontoNoPermitidoException;
 import com.proyecto.servicios.exception.ProveedorNoDisponibleException;
 import com.proyecto.servicios.exception.ProveedorRechazoException;
+import com.proyecto.servicios.exception.ResourceNotFoundException;
 import com.proyecto.servicios.exception.SaldoInsuficienteException;
 import com.proyecto.servicios.exception.UnauthorizedAccessException;
 import com.proyecto.servicios.model.transaccion.HistorialTransaccionesRequestDTO;
 import com.proyecto.servicios.model.transaccion.PagarServicioRequestDTO;
+import com.proyecto.servicios.model.transaccion.TicketResponseDTO;
 import com.proyecto.servicios.model.transaccion.TransaccionHistorialDTO;
 import com.proyecto.servicios.model.transaccion.TransaccionResponseDTO;
+import com.proyecto.servicios.repository.onboarding.CuentaRepository;
 import com.proyecto.servicios.repository.transaccion.TransaccionRepository;
+import com.proyecto.servicios.service.CatalogoService;
 import com.proyecto.servicios.service.EmailService;
+import com.proyecto.servicios.service.EmailService.DetalleCorreoTransaccion;
 import com.proyecto.servicios.service.TransaccionService;
 import com.proyecto.servicios.service.pago.AutorizacionClienteValidator;
 import com.proyecto.servicios.service.pago.GestoPagoGateway;
@@ -31,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -44,6 +52,8 @@ public class TransaccionServiceImpl implements TransaccionService {
     private final GestoPagoGateway gateway;
     private final TransaccionRepository transaccionRepository;
     private final EmailService emailService;
+    private final CatalogoService catalogoService;
+    private final CuentaRepository cuentaRepository;
 
     @Autowired
     public TransaccionServiceImpl(AutorizacionClienteValidator autorizacionValidator,
@@ -51,13 +61,26 @@ public class TransaccionServiceImpl implements TransaccionService {
                                   PagoLedgerService ledger,
                                   GestoPagoGateway gateway,
                                   TransaccionRepository transaccionRepository,
-                                  EmailService emailService) {
+                                  EmailService emailService,
+                                  CatalogoService catalogoService,
+                                  CuentaRepository cuentaRepository) {
         this.autorizacionValidator = autorizacionValidator;
         this.productoValidator = productoValidator;
         this.ledger = ledger;
         this.gateway = gateway;
         this.transaccionRepository = transaccionRepository;
         this.emailService = emailService;
+        this.catalogoService = catalogoService;
+        this.cuentaRepository = cuentaRepository;
+    }
+
+    public TransaccionServiceImpl(AutorizacionClienteValidator autorizacionValidator,
+                                  ProductoPagoValidator productoValidator,
+                                  PagoLedgerService ledger,
+                                  GestoPagoGateway gateway,
+                                  TransaccionRepository transaccionRepository,
+                                  EmailService emailService) {
+        this(autorizacionValidator, productoValidator, ledger, gateway, transaccionRepository, emailService, null, null);
     }
 
     public TransaccionServiceImpl(AutorizacionClienteValidator autorizacionValidator,
@@ -65,7 +88,7 @@ public class TransaccionServiceImpl implements TransaccionService {
                                   PagoLedgerService ledger,
                                   GestoPagoGateway gateway,
                                   TransaccionRepository transaccionRepository) {
-        this(autorizacionValidator, productoValidator, ledger, gateway, transaccionRepository, null);
+        this(autorizacionValidator, productoValidator, ledger, gateway, transaccionRepository, null, null, null);
     }
 
     @Override
@@ -73,13 +96,15 @@ public class TransaccionServiceImpl implements TransaccionService {
         try {
             autorizacionValidator.autorizar(correoAutenticado, request.getNumeroCuenta(), request.getPasswordOPin());
         } catch (UnauthorizedAccessException ex) {
+            CatalogoProducto prodInfo = buscarProductoEnCatalogo(request.getIdProducto(), request.getIdServicio()).orElse(null);
             notificarFalloDirecto(
                     correoAutenticado,
                     request.getNumeroCuenta(),
-                    "Producto " + request.getIdProducto(),
+                    prodInfo,
+                    request.getIdProducto(),
                     request.getTelefonoOreferencia(),
                     request.getMonto(),
-                    "RECHAZADA",
+                    "OPERACIÓN RECHAZADA",
                     "PIN transaccional o contraseña de autorización incorrectos."
             );
             throw ex;
@@ -89,13 +114,15 @@ public class TransaccionServiceImpl implements TransaccionService {
         try {
             plan = productoValidator.validar(request);
         } catch (MontoNoPermitidoException ex) {
+            CatalogoProducto prodInfo = buscarProductoEnCatalogo(request.getIdProducto(), request.getIdServicio()).orElse(null);
             notificarFalloDirecto(
                     correoAutenticado,
                     request.getNumeroCuenta(),
-                    "Producto " + request.getIdProducto(),
+                    prodInfo,
+                    request.getIdProducto(),
                     request.getTelefonoOreferencia(),
                     request.getMonto(),
-                    "RECHAZADA",
+                    "OPERACIÓN RECHAZADA",
                     ex.getMessage()
             );
             throw ex;
@@ -109,16 +136,14 @@ public class TransaccionServiceImpl implements TransaccionService {
         try {
             reserva = ledger.reservar(request, plan, huella, upc, payload);
         } catch (SaldoInsuficienteException | CuentaInactivaException ex) {
-            String nombreProd = plan.producto() != null && plan.producto().getNombreProducto() != null
-                    ? plan.producto().getNombreProducto()
-                    : "Producto " + request.getIdProducto();
             notificarFalloDirecto(
                     correoAutenticado,
                     request.getNumeroCuenta(),
-                    nombreProd,
+                    plan.producto(),
+                    request.getIdProducto(),
                     request.getTelefonoOreferencia(),
                     plan.monto(),
-                    "RECHAZADA",
+                    "OPERACIÓN RECHAZADA",
                     ex.getMessage()
             );
             throw ex;
@@ -134,24 +159,46 @@ public class TransaccionServiceImpl implements TransaccionService {
 
         Transaccion cerrada = cerrar(tx, resultado);
         return switch (resultado.tipo()) {
-            case EXITO, INCIERTO -> aRespuesta(cerrada);
-            case RECHAZO -> {
-                notificarFalloTransaccion(
+            case EXITO -> {
+                String mensajeApi = valorNoVacio(resultado.texto(), "Pago realizado correctamente");
+                notificarTransaccion(
                         correoAutenticado,
                         cerrada,
-                        "La operación fue rechazada por el proveedor. No se aplicó ningún cargo definitivo.",
+                        plan.producto(),
+                        true,
+                        "OPERACIÓN EXITOSA",
+                        mensajeApi,
                         resultado.codigo()
                 );
-                throw new ProveedorRechazoException(resultado.codigo());
+                yield aRespuesta(cerrada);
+            }
+            case INCIERTO -> aRespuesta(cerrada);
+            case RECHAZO -> {
+                String mensajeApi = valorNoVacio(resultado.texto(), "La operación fue rechazada por el proveedor.");
+                notificarTransaccion(
+                        correoAutenticado,
+                        cerrada,
+                        plan.producto(),
+                        false,
+                        "OPERACIÓN RECHAZADA",
+                        mensajeApi,
+                        resultado.codigo()
+                );
+                throw new ProveedorRechazoException(resultado.codigo(), mensajeApi);
             }
             case NO_ENVIADO -> {
-                notificarFalloTransaccion(
+                String mensajeError = valorNoVacio(resultado.texto(),
+                        "No fue posible conectar con el proveedor. Su saldo no fue debitado.");
+                notificarTransaccion(
                         correoAutenticado,
                         cerrada,
-                        "No fue posible conectar con el proveedor. Su saldo no fue debitado.",
+                        plan.producto(),
+                        false,
+                        "OPERACIÓN FALLIDA",
+                        mensajeError,
                         resultado.codigo()
                 );
-                throw new ProveedorNoDisponibleException("El proveedor no recibio la solicitud");
+                throw new ProveedorNoDisponibleException(mensajeError);
             }
         };
     }
@@ -190,33 +237,47 @@ public class TransaccionServiceImpl implements TransaccionService {
         }
     }
 
-    private void notificarFalloTransaccion(
+    private void notificarTransaccion(
             String correo,
             Transaccion tx,
-            String motivo,
-            String codigoProveedor) {
+            CatalogoProducto productoCatalogo,
+            boolean exitosa,
+            String estado,
+            String mensaje,
+            String codigoRespuesta) {
         if (emailService == null || correo == null || correo.isBlank()) {
             return;
         }
         try {
-            String referencia = tx.getTelefono() != null && !tx.getTelefono().isBlank()
-                    ? tx.getTelefono()
-                    : tx.getReferencia();
-            emailService.enviarCorreoTransaccionFallida(
+            String referencia = (tx.getReferencia() != null && !tx.getReferencia().isBlank())
+                    ? tx.getReferencia()
+                    : tx.getTelefono();
+            String servicioNombre = productoCatalogo != null && productoCatalogo.getServicio() != null
+                    ? productoCatalogo.getServicio()
+                    : tx.getIdServicio();
+            String leyenda = productoCatalogo != null ? productoCatalogo.getLegend() : null;
+            BigDecimal saldo = tx.getSaldoNuevo() != null ? tx.getSaldoNuevo() : obtenerSaldoActual(tx.getNumeroCuenta());
+
+            emailService.enviarCorreoTransaccion(new DetalleCorreoTransaccion(
                     correo,
-                    tx.getNumeroCuenta(),
+                    exitosa,
+                    estado,
+                    mensaje,
+                    servicioNombre,
                     tx.getNombreProducto(),
                     referencia,
+                    tx.getNumeroCuenta(),
+                    tx.getFechaCreacion() != null ? tx.getFechaCreacion() : LocalDateTime.now(),
+                    codigoRespuesta,
                     tx.getMonto(),
-                    tx.getId(),
+                    saldo,
                     tx.getUpc(),
-                    tx.getEstatus() != null ? tx.getEstatus().name() : "RECHAZADA",
-                    motivo,
-                    codigoProveedor,
-                    tx.getFechaCreacion() != null ? tx.getFechaCreacion() : LocalDateTime.now()
-            );
+                    tx.getId(),
+                    tx.getNumAutorizacion(),
+                    leyenda
+            ));
         } catch (Exception ex) {
-            log.warn("No se pudo despachar el correo de transaccion fallida (tx={}): {}",
+            log.warn("No se pudo despachar el correo de transaccion (tx={}): {}",
                     tx.getId(), ex.getMessage());
         }
     }
@@ -224,38 +285,74 @@ public class TransaccionServiceImpl implements TransaccionService {
     private void notificarFalloDirecto(
             String correo,
             String numeroCuenta,
-            String producto,
+            CatalogoProducto productoCatalogo,
+            String idProductoFallback,
             String referencia,
             BigDecimal monto,
-            String estatus,
+            String estado,
             String motivo) {
         if (emailService == null || correo == null || correo.isBlank()) {
             return;
         }
         try {
-            emailService.enviarCorreoTransaccionFallida(
+            String servicioNombre = productoCatalogo != null && productoCatalogo.getServicio() != null
+                    ? productoCatalogo.getServicio()
+                    : "GestoPago";
+            String nombreProducto = productoCatalogo != null && productoCatalogo.getNombreProducto() != null
+                    ? productoCatalogo.getNombreProducto()
+                    : "Producto " + idProductoFallback;
+            String leyenda = productoCatalogo != null ? productoCatalogo.getLegend() : null;
+            BigDecimal saldo = obtenerSaldoActual(numeroCuenta);
+
+            emailService.enviarCorreoTransaccion(new DetalleCorreoTransaccion(
                     correo,
-                    numeroCuenta,
-                    producto,
-                    referencia,
-                    monto,
-                    null,
-                    null,
-                    estatus,
+                    false,
+                    estado,
                     motivo,
+                    servicioNombre,
+                    nombreProducto,
+                    referencia,
+                    numeroCuenta,
+                    LocalDateTime.now(),
                     null,
-                    LocalDateTime.now()
-            );
+                    monto,
+                    saldo,
+                    null,
+                    null,
+                    null,
+                    leyenda
+            ));
         } catch (Exception ex) {
             log.warn("No se pudo despachar el correo de intento rechazado para {}: {}",
                     correo, ex.getMessage());
         }
     }
 
+    private Optional<CatalogoProducto> buscarProductoEnCatalogo(String idProducto, String idServicio) {
+        if (catalogoService == null) {
+            return Optional.empty();
+        }
+        return catalogoService.buscarPorProductoYServicio(idProducto, idServicio);
+    }
+
+    private BigDecimal obtenerSaldoActual(String numeroCuenta) {
+        if (cuentaRepository == null || numeroCuenta == null || numeroCuenta.isBlank()) {
+            return null;
+        }
+        return cuentaRepository.findByNumeroCuenta(numeroCuenta)
+                .map(Cuenta::getSaldo)
+                .orElse(null);
+    }
+
+    private static String valorNoVacio(String valor, String defecto) {
+        return (valor != null && !valor.isBlank()) ? valor.trim() : defecto;
+    }
+
     private TransaccionResponseDTO reproducir(Transaccion tx) {
         return switch (tx.getEstatus()) {
-            case RECHAZADA -> throw new ProveedorRechazoException(tx.getCodigoRespuesta());
-            case FALLIDA -> throw new ProveedorNoDisponibleException("El proveedor no recibio la solicitud original");
+            case RECHAZADA -> throw new ProveedorRechazoException(tx.getCodigoRespuesta(), tx.getMensajeRespuesta());
+            case FALLIDA -> throw new ProveedorNoDisponibleException(
+                    valorNoVacio(tx.getMensajeRespuesta(), "El proveedor no recibio la solicitud original"));
             default -> aRespuesta(tx);
         };
     }
@@ -274,18 +371,18 @@ public class TransaccionServiceImpl implements TransaccionService {
                 .nuevoSaldo(tx.getSaldoNuevo())
                 .fecha(tx.getFechaCreacion())
                 .estatus(tx.getEstatus())
-                .mensaje(mensajePara(tx.getEstatus()))
+                .mensaje(mensajePara(tx))
                 .build();
     }
 
-    private static String mensajePara(EstatusTransaccion estatus) {
-        return switch (estatus) {
-            case EXITOSA -> "Pago realizado correctamente";
+    private static String mensajePara(Transaccion tx) {
+        return switch (tx.getEstatus()) {
+            case EXITOSA -> valorNoVacio(tx.getMensajeRespuesta(), "Pago realizado correctamente");
             case PENDIENTE, PENDIENTE_CONCILIACION ->
                     "La operacion esta en proceso de confirmacion. El monto permanece retenido; no la repita con otra clave. "
                             + "Reenvie la misma solicitud con la misma clave para consultar el resultado.";
-            case RECHAZADA -> "El proveedor rechazo la operacion";
-            case FALLIDA -> "La operacion no pudo enviarse al proveedor";
+            case RECHAZADA -> valorNoVacio(tx.getMensajeRespuesta(), "La operación fue rechazada por el proveedor.");
+            case FALLIDA -> valorNoVacio(tx.getMensajeRespuesta(), "La operacion no pudo enviarse al proveedor");
         };
     }
 
@@ -303,49 +400,68 @@ public class TransaccionServiceImpl implements TransaccionService {
 
     @Override
     @Transactional(readOnly = true)
-    public com.proyecto.servicios.model.transaccion.TicketResponseDTO generarTicket(Long folioTransaccion, String correoAutenticado) {
+    public TicketResponseDTO generarTicket(Long folioTransaccion, String correoAutenticado) {
         Transaccion tx = transaccionRepository.findById(folioTransaccion)
-                .orElseThrow(() -> new com.proyecto.servicios.exception.ResourceNotFoundException("Transacción no encontrada con folio: " + folioTransaccion));
+                .orElseThrow(() -> new ResourceNotFoundException("Transacción no encontrada con folio: " + folioTransaccion));
 
         autorizacionValidator.autorizar(correoAutenticado, tx.getNumeroCuenta(), null);
 
+        CatalogoProducto prod = buscarProductoEnCatalogo(tx.getIdProducto(), tx.getIdServicio())
+                .or(() -> catalogoService != null ? catalogoService.buscarPorIdServicio(tx.getIdServicio()) : Optional.empty())
+                .orElse(null);
+
         String tituloComprobante = switch (tx.getEstatus()) {
-            case EXITOSA -> "COMPROBANTE OFICIAL DE PAGO";
-            case RECHAZADA -> "COMPROBANTE DE PAGO RECHAZADO";
-            case FALLIDA -> "COMPROBANTE DE OPERACIÓN FALLIDA";
-            case PENDIENTE_CONCILIACION, PENDIENTE -> "COMPROBANTE DE PAGO EN PROCESO";
+            case EXITOSA -> "Ticket de Operación Exitosa";
+            case RECHAZADA -> "Ticket de Operación Rechazada";
+            case FALLIDA -> "Ticket de Operación Fallida";
+            case PENDIENTE_CONCILIACION, PENDIENTE -> "Ticket de Operación en Proceso";
         };
 
-        String leyendaComprobante = switch (tx.getEstatus()) {
+        String leyendaPorDefecto = switch (tx.getEstatus()) {
             case EXITOSA -> "Transacción procesada y liquidada a través de GestoPago. Conserve este comprobante.";
             case RECHAZADA -> "La operación fue rechazada por el proveedor. No se aplicó ningún cargo a su cuenta.";
             case FALLIDA -> "No fue posible conectar con el proveedor. Su saldo no fue debitado.";
             case PENDIENTE_CONCILIACION, PENDIENTE -> "La transacción se encuentra en validación.";
         };
 
+        String leyendaComprobante = (prod != null && prod.getLegend() != null && !prod.getLegend().isBlank())
+                ? prod.getLegend()
+                : leyendaPorDefecto;
+
         String estatusTexto = switch (tx.getEstatus()) {
-            case EXITOSA -> "PAGADO / APROBADO";
-            case RECHAZADA -> "RECHAZADA";
-            case FALLIDA -> "FALLIDA";
+            case EXITOSA -> "OPERACIÓN EXITOSA";
+            case RECHAZADA -> "OPERACIÓN RECHAZADA";
+            case FALLIDA -> "OPERACIÓN FALLIDA";
             case PENDIENTE_CONCILIACION -> "EN CONCILIACIÓN";
             case PENDIENTE -> "PENDIENTE";
         };
 
-        return com.proyecto.servicios.model.transaccion.TicketResponseDTO.builder()
+        String servicioNombre = (prod != null && prod.getServicio() != null && !prod.getServicio().isBlank())
+                ? prod.getServicio()
+                : tx.getIdServicio();
+
+        String referencia = (tx.getReferencia() != null && !tx.getReferencia().isBlank())
+                ? tx.getReferencia()
+                : tx.getTelefono();
+
+        return TicketResponseDTO.builder()
                 .titulo(tituloComprobante)
                 .folio(tx.getId())
                 .upc(tx.getUpc())
                 .numeroAutorizacion(tx.getNumAutorizacion() != null ? tx.getNumAutorizacion() : "N/A")
                 .idTransaccionProveedor(tx.getIdTxGestoPago() != null ? tx.getIdTxGestoPago() : "N/A")
-                .servicio(tx.getIdServicio())
+                .servicio(servicioNombre)
                 .producto(tx.getNombreProducto())
-                .referenciaOTelefono(tx.getTelefono() != null ? tx.getTelefono() : tx.getReferencia())
+                .referenciaOTelefono(referencia)
                 .monto(tx.getMonto())
+                .saldoDisponible(tx.getSaldoNuevo())
                 .numeroCuenta(tx.getNumeroCuenta())
                 .fechaOperacion(tx.getFechaCreacion())
                 .estatus(estatusTexto)
+                .mensaje(mensajePara(tx))
+                .codigoRespuesta(tx.getCodigoRespuesta())
                 .leyenda(leyendaComprobante)
-                .emisor("GestoPago Banco Digital")
+                .emisor("GestoPago")
                 .build();
     }
 }

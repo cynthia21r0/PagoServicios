@@ -14,11 +14,14 @@ import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -26,7 +29,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class EmailServiceImpl implements EmailService {
 
-    private static final DateTimeFormatter FECHA_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+    private static final DateTimeFormatter FECHA_FMT = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss");
+    private static final String LEYENDA_DEFECTO =
+            "Para dudas o aclaraciones comunícate con atención a clientes de GestoPago presentando tu folio UPC.";
 
     private final JavaMailSender mailSender;
     private final RestTemplate restTemplate = new RestTemplate();
@@ -43,16 +48,16 @@ public class EmailServiceImpl implements EmailService {
     @Async
     @Override
     public void enviarCodigoOtp(String destinatario, String codigoOtp) {
-        String asunto = "GestoPago Banco Digital - Código de Seguridad 2FA";
+        String asunto = "GestoPago - Código de Seguridad 2FA";
         String contenidoPlano =
                 "Estimado cliente,\n\n" +
-                "Su código de verificación para acceso seguro a GestoPago Banco Digital es:\n\n" +
+                "Su código de verificación para acceso seguro a GestoPago es:\n\n" +
                 "   >>>  " + codigoOtp + "  <<<\n\n" +
                 "Este código tiene una vigencia de 3 minutos y es de un solo uso.\n" +
                 "Por motivos de seguridad, nunca comparta este código con nadie.\n\n" +
                 "Atentamente,\n" +
                 "Equipo de Seguridad Transaccional\n" +
-                "GestoPago Banco Digital";
+                "GestoPago";
 
         String contenidoHtml = construirHtmlOtp(codigoOtp);
         despacharCorreo(destinatario, asunto, contenidoPlano, contenidoHtml, "EMAIL 2FA");
@@ -60,72 +65,104 @@ public class EmailServiceImpl implements EmailService {
 
     @Async
     @Override
-    public void enviarCorreoTransaccionFallida(
-            String destinatario,
-            String numeroCuenta,
-            String producto,
-            String referencia,
-            BigDecimal monto,
-            Long folio,
-            String upc,
-            String estatus,
-            String motivo,
-            String codigoProveedor,
-            LocalDateTime fecha) {
-        if (destinatario == null || destinatario.trim().isEmpty()) {
+    public void enviarCorreoTransaccion(DetalleCorreoTransaccion detalle) {
+        if (detalle == null || detalle.destinatario() == null || detalle.destinatario().trim().isEmpty()) {
             return;
         }
 
-        String estatusLimpio = (estatus != null && !estatus.isBlank()) ? estatus.trim() : "RECHAZADA";
-        String productoLimpio = (producto != null && !producto.isBlank()) ? producto.trim() : "Servicio GestoPago";
-        String cuentaLimpia = (numeroCuenta != null && !numeroCuenta.isBlank()) ? numeroCuenta.trim() : "N/A";
-        String refLimpia = (referencia != null && !referencia.isBlank()) ? referencia.trim() : "N/A";
-        String montoTexto = monto != null
-                ? "$" + monto.setScale(2, RoundingMode.HALF_UP).toPlainString() + " MXN"
-                : "N/A";
-        String folioTexto = folio != null ? "#" + folio : "Sin folio asignado";
-        String upcTexto = (upc != null && !upc.isBlank()) ? upc.trim() : "N/A";
-        String motivoTexto = (motivo != null && !motivo.isBlank())
-                ? motivo.trim()
-                : "La operación no pudo completarse.";
-        String codigoTexto = (codigoProveedor != null && !codigoProveedor.isBlank())
-                ? codigoProveedor.trim()
-                : "N/A";
-        String fechaTexto = (fecha != null ? fecha : LocalDateTime.now()).format(FECHA_FMT);
+        boolean exitosa = detalle.exitosa();
+        String estadoTexto = valorOLimpio(detalle.estado(), exitosa ? "OPERACIÓN EXITOSA" : "OPERACIÓN RECHAZADA");
+        String mensajeTexto = valorOLimpio(detalle.mensaje(),
+                exitosa ? "Pago realizado correctamente" : "La operación no pudo completarse.");
+        String servicioTexto = valorOLimpio(detalle.servicio(), "GestoPago");
+        String productoTexto = valorOLimpio(detalle.producto(), "Servicio GestoPago");
+        String destinoTexto = valorOLimpio(detalle.destinoReferencia(), "N/A");
+        String cuentaEnmascarada = enmascararCuenta(detalle.cuentaOrigen());
+        String fechaTexto = (detalle.fecha() != null ? detalle.fecha() : LocalDateTime.now()).format(FECHA_FMT);
+        String codigoTexto = valorOLimpio(detalle.codigoRespuesta(), "N/A");
+        String montoTexto = formatearMoneda(detalle.monto());
+        String saldoTexto = detalle.saldoEnCuenta() != null ? formatearMoneda(detalle.saldoEnCuenta()) : "N/A";
+        String upcTexto = valorOLimpio(detalle.upc(), "N/A");
+        String autorizacionTexto = (detalle.numAutorizacion() != null && !detalle.numAutorizacion().isBlank())
+                ? detalle.numAutorizacion().trim()
+                : null;
+        String leyendaTexto = valorOLimpio(detalle.leyendaAclaraciones(), LEYENDA_DEFECTO);
 
-        String asunto = "GestoPago Banco Digital - Notificación de transacción " + estatusLimpio.toLowerCase();
-        String contenidoPlano =
-                "Estimado cliente,\n\n" +
-                "Le informamos que su intento de compra no se completó (" + estatusLimpio + ") y no se aplicó ningún cargo definitivo a su cuenta.\n\n" +
-                "Detalle de la operación:\n" +
-                "- Estatus: " + estatusLimpio + "\n" +
-                "- Folio: " + folioTexto + "\n" +
-                "- Cuenta: " + cuentaLimpia + "\n" +
-                "- Producto: " + productoLimpio + "\n" +
-                "- Teléfono / Referencia: " + refLimpia + "\n" +
-                "- Importe: " + montoTexto + "\n" +
-                "- UPC: " + upcTexto + "\n" +
-                "- Fecha y hora: " + fechaTexto + "\n" +
-                "- Motivo: " + motivoTexto + "\n" +
-                "- Código de proveedor: " + codigoTexto + "\n\n" +
-                "Si no reconoce este intento, le recomendamos revisar su sección de Seguridad y cambiar su contraseña o NIP.\n\n" +
-                "Atentamente,\n" +
-                "GestoPago Banco Digital";
+        String etiquetaMonto = exitosa ? "Monto pagado:" : "Monto intentado:";
+        String etiquetaSaldo = exitosa ? "Saldo disponible:" : "Saldo en cuenta:";
+        String tituloTicket = exitosa ? "Ticket de Operación Exitosa" : "Ticket de Operación Rechazada";
+        String asunto = exitosa
+                ? "GestoPago - Comprobante de Operación Exitosa (" + productoTexto + ")"
+                : "GestoPago - Aviso de Operación Rechazada (" + productoTexto + ")";
 
-        String contenidoHtml = construirHtmlTransaccionFallida(
-                estatusLimpio,
-                folioTexto,
-                cuentaLimpia,
-                productoLimpio,
-                refLimpia,
-                montoTexto,
-                upcTexto,
+        StringBuilder plano = new StringBuilder();
+        plano.append(tituloTicket).append("\n\n");
+        plano.append("Estado: ").append(estadoTexto).append("\n");
+        plano.append("Mensaje: ").append(mensajeTexto).append("\n");
+        plano.append("Servicio: ").append(servicioTexto).append("\n");
+        plano.append("Producto: ").append(productoTexto).append("\n");
+        plano.append("Destino / Referencia: ").append(destinoTexto).append("\n");
+        plano.append("Cuenta origen: ").append(cuentaEnmascarada).append("\n");
+        plano.append("Fecha y Hora: ").append(fechaTexto).append("\n");
+        plano.append("Código de respuesta: ").append(codigoTexto).append("\n");
+        if (autorizacionTexto != null) {
+            plano.append("Número de autorización: ").append(autorizacionTexto).append("\n");
+        }
+        plano.append(etiquetaMonto).append(" ").append(montoTexto).append("\n");
+        plano.append(etiquetaSaldo).append(" ").append(saldoTexto).append("\n");
+        if (!"N/A".equals(upcTexto)) {
+            plano.append("Folio UPC: ").append(upcTexto).append("\n");
+        }
+        plano.append("\nDudas y aclaraciones:\n").append(leyendaTexto).append("\n\n");
+        plano.append("Este es un mensaje automático, por favor no respondas a este correo.\n");
+        plano.append("© 2026 GestoPago. Todos los derechos reservados.");
+
+        String contenidoHtml = construirHtmlTransaccion(
+                exitosa,
+                tituloTicket,
+                estadoTexto,
+                mensajeTexto,
+                servicioTexto,
+                productoTexto,
+                destinoTexto,
+                cuentaEnmascarada,
                 fechaTexto,
-                motivoTexto,
-                codigoTexto
+                codigoTexto,
+                autorizacionTexto,
+                etiquetaMonto,
+                montoTexto,
+                etiquetaSaldo,
+                saldoTexto,
+                upcTexto,
+                leyendaTexto
         );
 
-        despacharCorreo(destinatario.trim(), asunto, contenidoPlano, contenidoHtml, "EMAIL TX FALLIDA");
+        String etiquetaLog = exitosa ? "EMAIL TX EXITOSA" : "EMAIL TX RECHAZADA";
+        despacharCorreo(detalle.destinatario().trim(), asunto, plano.toString(), contenidoHtml, etiquetaLog);
+    }
+
+    private static String valorOLimpio(String valor, String defecto) {
+        return (valor != null && !valor.trim().isEmpty()) ? valor.trim() : defecto;
+    }
+
+    private static String enmascararCuenta(String numeroCuenta) {
+        if (numeroCuenta == null || numeroCuenta.trim().isEmpty()) {
+            return "N/A";
+        }
+        String limpia = numeroCuenta.trim();
+        if (limpia.length() <= 4) {
+            return "•••• " + limpia;
+        }
+        return "•••• " + limpia.substring(limpia.length() - 4);
+    }
+
+    private static String formatearMoneda(BigDecimal monto) {
+        if (monto == null) {
+            return "N/A";
+        }
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+        DecimalFormat df = new DecimalFormat("#,##0.00", symbols);
+        return "$" + df.format(monto.setScale(2, RoundingMode.HALF_UP)) + " MXN";
     }
 
     private void despacharCorreo(
@@ -154,7 +191,7 @@ public class EmailServiceImpl implements EmailService {
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
-              <title>Código de Verificación - GestoPago Banco Digital</title>
+              <title>Código de Verificación - GestoPago</title>
             </head>
             <body style="margin:0; padding:0; background-color:#F3F0FA; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1F2937;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3F0FA; padding:40px 0;">
@@ -162,7 +199,6 @@ public class EmailServiceImpl implements EmailService {
                   <td align="center">
                     <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="max-width:520px; width:100%; background-color:#FFFFFF; border-radius:12px; border:1px solid #DDD6FE; overflow:hidden;">
 
-                      <!-- Encabezado -->
                       <tr>
                         <td align="center" style="background-color:#5B21B6; padding:32px 32px 24px;">
                           <h1 style="margin:0; font-size:20px; font-weight:700; letter-spacing:2px; color:#FFFFFF; text-transform:uppercase;">GestoPago Banco Digital</h1>
@@ -171,7 +207,6 @@ public class EmailServiceImpl implements EmailService {
                       </tr>
                       <tr><td style="height:4px; background-color:#A78BFA; font-size:0; line-height:0;">&nbsp;</td></tr>
 
-                      <!-- Contenido -->
                       <tr>
                         <td align="center" style="padding:36px 32px 12px;">
                           <h2 style="margin:0 0 12px; font-size:18px; font-weight:700; color:#4C1D95;">Código de Seguridad 2FA</h2>
@@ -187,7 +222,6 @@ public class EmailServiceImpl implements EmailService {
                         </td>
                       </tr>
 
-                      <!-- Aviso -->
                       <tr>
                         <td style="padding:0 32px 32px;">
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -200,10 +234,9 @@ public class EmailServiceImpl implements EmailService {
                         </td>
                       </tr>
 
-                      <!-- Pie -->
                       <tr>
                         <td align="center" style="background-color:#F5F3FF; border-top:1px solid #DDD6FE; padding:22px 32px;">
-                          <p style="margin:0; font-size:11px; line-height:1.6; color:#6B7280;">Este es un mensaje automático de seguridad. Si no intentó iniciar sesión, cambie su contraseña de inmediato.<br>&copy; 2026 GestoPago Banco Digital Inc. Todos los derechos reservados.</p>
+                          <p style="margin:0; font-size:11px; line-height:1.6; color:#6B7280;">Este es un mensaje automático, por favor no respondas a este correo.<br>&copy; 2026 GestoPago. Todos los derechos reservados.</p>
                         </td>
                       </tr>
 
@@ -217,96 +250,132 @@ public class EmailServiceImpl implements EmailService {
         return plantilla.replace("{{CODIGO_OTP}}", escaparHtml(codigoOtp));
     }
 
-    private String construirHtmlTransaccionFallida(
-            String estatus,
-            String folio,
-            String cuenta,
+    private String construirHtmlTransaccion(
+            boolean exitosa,
+            String tituloTicket,
+            String estado,
+            String mensaje,
+            String servicio,
             String producto,
-            String referencia,
-            String monto,
-            String upc,
+            String destino,
+            String cuentaOrigen,
             String fecha,
-            String motivo,
-            String codigoProveedor) {
+            String codigoRespuesta,
+            String numAutorizacion,
+            String etiquetaMonto,
+            String monto,
+            String etiquetaSaldo,
+            String saldoEnCuenta,
+            String upc,
+            String leyendaAclaraciones) {
+
+        String colorEstado = exitosa ? "#047857" : "#B91C1C";
+        String colorBordeCard = exitosa ? "#D1FAE5" : "#F3D4D8";
+        String colorHeaderBg = exitosa ? "#065F46" : "#991B1B";
+        String colorAclaracionBg = exitosa ? "#ECFDF5" : "#FEF2F2";
+        String colorAclaracionBorder = exitosa ? "#A7F3D0" : "#FECACA";
+        String colorAclaracionTexto = exitosa ? "#065F46" : "#991B1B";
+
+        String filaAutorizacion = (numAutorizacion != null && !numAutorizacion.isBlank())
+                ? "<tr>"
+                  + "<td style=\"padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;\">Autorización:</td>"
+                  + "<td align=\"right\" style=\"padding:12px 0; font-family:Consolas, monospace; font-weight:700; color:#111827; border-bottom:1px solid #F1F2F6;\">"
+                  + escaparHtml(numAutorizacion) + "</td>"
+                  + "</tr>"
+                : "";
+
+        String bloqueUpc = (!"N/A".equals(upc))
+                ? "<tr><td style=\"padding:18px 28px 6px;\">"
+                  + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">"
+                  + "<tr><td align=\"center\" style=\"background-color:#F3F2FA; border-radius:12px; padding:14px 16px;\">"
+                  + "<div style=\"font-size:11px; letter-spacing:1px; color:#6B7280; text-transform:uppercase; margin-bottom:6px;\">FOLIO UPC (" + upc.length() + " DÍGITOS)</div>"
+                  + "<div style=\"font-family:'SF Mono', Consolas, Monaco, monospace; font-size:22px; font-weight:700; letter-spacing:4px; color:#1E1B4B;\">" + escaparHtml(upc) + "</div>"
+                  + "</td></tr></table>"
+                  + "</td></tr>"
+                : "";
+
         String plantilla = """
             <!DOCTYPE html>
             <html lang="es">
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
-              <title>Transacción no completada - GestoPago Banco Digital</title>
+              <title>{{TITULO}} - GestoPago</title>
             </head>
-            <body style="margin:0; padding:0; background-color:#F3F0FA; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1F2937;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3F0FA; padding:36px 0;">
+            <body style="margin:0; padding:0; background-color:#F3F4F6; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#111827;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3F4F6; padding:28px 12px;">
                 <tr>
                   <td align="center">
-                    <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; width:100%; background-color:#FFFFFF; border-radius:12px; border:1px solid #DDD6FE; overflow:hidden;">
+                    <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="max-width:520px; width:100%; background-color:#FFFFFF; border-radius:16px; border:1px solid {{COLOR_BORDE_CARD}}; overflow:hidden;">
 
                       <!-- Encabezado -->
                       <tr>
-                        <td align="center" style="background-color:#5B21B6; padding:28px 32px 22px;">
-                          <h1 style="margin:0; font-size:20px; font-weight:700; letter-spacing:1.5px; color:#FFFFFF; text-transform:uppercase;">GestoPago Banco Digital</h1>
-                          <div style="margin-top:6px; font-size:11px; letter-spacing:1px; color:#DDD6FE; text-transform:uppercase;">Aviso de operación transaccional</div>
-                        </td>
-                      </tr>
-                      <tr><td style="height:4px; background-color:#E11D48; font-size:0; line-height:0;">&nbsp;</td></tr>
-
-                      <!-- Título y estatus -->
-                      <tr>
-                        <td style="padding:30px 32px 16px;">
-                          <div style="display:inline-block; background-color:#FFE4E6; color:#9F1239; font-size:12px; font-weight:700; padding:5px 12px; border-radius:999px; letter-spacing:0.5px;">{{ESTATUS}}</div>
-                          <h2 style="margin:12px 0 8px; font-size:19px; font-weight:700; color:#18181B;">Tu transacción no pudo completarse</h2>
-                          <p style="margin:0; font-size:14px; line-height:1.6; color:#52525B;">Te compartimos el detalle de la operación registrada en tu historial. <strong>No se aplicó ningún cargo definitivo a tu cuenta.</strong></p>
+                        <td align="center" style="background-color:{{COLOR_HEADER_BG}}; padding:24px 28px;">
+                          <div style="font-size:12px; letter-spacing:1.5px; color:#E5E7EB; text-transform:uppercase; margin-bottom:6px;">GestoPago</div>
+                          <h1 style="margin:0; font-size:20px; font-weight:700; color:#FFFFFF;">{{TITULO}}</h1>
                         </td>
                       </tr>
 
-                      <!-- Tabla de detalle -->
+                      <!-- Detalles -->
                       <tr>
-                        <td style="padding:8px 32px 24px;">
-                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #E4DFEE; border-radius:10px; overflow:hidden; font-size:13.5px;">
-                            <tr style="background-color:#FAF9FC;">
-                              <td style="padding:11px 14px; color:#52525B; border-bottom:1px solid #E4DFEE;">Producto</td>
-                              <td align="right" style="padding:11px 14px; font-weight:700; color:#18181B; border-bottom:1px solid #E4DFEE;">{{PRODUCTO}}</td>
+                        <td style="padding:20px 28px 6px;">
+                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px; border-collapse:collapse;">
+                            <tr>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Estado:</td>
+                              <td align="right" style="padding:12px 0; font-weight:800; color:{{COLOR_ESTADO}}; border-bottom:1px solid #F1F2F6; letter-spacing:0.3px;">{{ESTADO}}</td>
                             </tr>
                             <tr>
-                              <td style="padding:11px 14px; color:#52525B; border-bottom:1px solid #E4DFEE;">Importe</td>
-                              <td align="right" style="padding:11px 14px; font-weight:700; color:#BE123C; border-bottom:1px solid #E4DFEE;">{{MONTO}}</td>
-                            </tr>
-                            <tr style="background-color:#FAF9FC;">
-                              <td style="padding:11px 14px; color:#52525B; border-bottom:1px solid #E4DFEE;">Cuenta</td>
-                              <td align="right" style="padding:11px 14px; font-family:Consolas, monospace; color:#18181B; border-bottom:1px solid #E4DFEE;">{{CUENTA}}</td>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Mensaje:</td>
+                              <td align="right" style="padding:12px 0; font-weight:600; color:#111827; border-bottom:1px solid #F1F2F6;">{{MENSAJE}}</td>
                             </tr>
                             <tr>
-                              <td style="padding:11px 14px; color:#52525B; border-bottom:1px solid #E4DFEE;">Teléfono / Referencia</td>
-                              <td align="right" style="padding:11px 14px; font-family:Consolas, monospace; color:#18181B; border-bottom:1px solid #E4DFEE;">{{REFERENCIA}}</td>
-                            </tr>
-                            <tr style="background-color:#FAF9FC;">
-                              <td style="padding:11px 14px; color:#52525B; border-bottom:1px solid #E4DFEE;">Folio / UPC</td>
-                              <td align="right" style="padding:11px 14px; font-family:Consolas, monospace; color:#18181B; border-bottom:1px solid #E4DFEE;">{{FOLIO}} · {{UPC}}</td>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Servicio:</td>
+                              <td align="right" style="padding:12px 0; font-weight:600; color:#111827; border-bottom:1px solid #F1F2F6;">{{SERVICIO}}</td>
                             </tr>
                             <tr>
-                              <td style="padding:11px 14px; color:#52525B; border-bottom:1px solid #E4DFEE;">Fecha y hora</td>
-                              <td align="right" style="padding:11px 14px; color:#18181B; border-bottom:1px solid #E4DFEE;">{{FECHA}}</td>
-                            </tr>
-                            <tr style="background-color:#FAF9FC;">
-                              <td style="padding:11px 14px; color:#52525B; border-bottom:1px solid #E4DFEE;">Código proveedor</td>
-                              <td align="right" style="padding:11px 14px; font-family:Consolas, monospace; color:#18181B; border-bottom:1px solid #E4DFEE;">{{CODIGO_PROVEEDOR}}</td>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Producto:</td>
+                              <td align="right" style="padding:12px 0; font-weight:600; color:#111827; border-bottom:1px solid #F1F2F6;">{{PRODUCTO}}</td>
                             </tr>
                             <tr>
-                              <td style="padding:11px 14px; color:#52525B;">Motivo</td>
-                              <td align="right" style="padding:11px 14px; font-weight:600; color:#9F1239;">{{MOTIVO}}</td>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Destino / Referencia:</td>
+                              <td align="right" style="padding:12px 0; font-weight:700; color:#111827; border-bottom:1px solid #F1F2F6;">{{DESTINO}}</td>
+                            </tr>
+                            <tr>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Cuenta origen:</td>
+                              <td align="right" style="padding:12px 0; font-weight:600; color:#111827; border-bottom:1px solid #F1F2F6;">{{CUENTA}}</td>
+                            </tr>
+                            <tr>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Fecha y Hora:</td>
+                              <td align="right" style="padding:12px 0; font-weight:600; color:#111827; border-bottom:1px solid #F1F2F6;">{{FECHA}}</td>
+                            </tr>
+                            <tr>
+                              <td style="padding:12px 0; color:#6B7280; border-bottom:1px solid #F1F2F6; vertical-align:top;">Código de respuesta:</td>
+                              <td align="right" style="padding:12px 0; font-weight:700; color:{{COLOR_ESTADO}}; border-bottom:1px solid #F1F2F6;">{{CODIGO}}</td>
+                            </tr>
+                            {{FILA_AUTORIZACION}}
+                            <tr>
+                              <td style="padding:14px 0; font-weight:700; color:#374151; border-bottom:1px solid #F1F2F6; vertical-align:middle;">{{ETIQUETA_MONTO}}</td>
+                              <td align="right" style="padding:14px 0; font-size:18px; font-weight:800; color:{{COLOR_ESTADO}}; border-bottom:1px solid #F1F2F6;">{{MONTO}}</td>
+                            </tr>
+                            <tr>
+                              <td style="padding:14px 0; color:#6B7280; vertical-align:middle;">{{ETIQUETA_SALDO}}</td>
+                              <td align="right" style="padding:14px 0; font-size:15px; font-weight:700; color:#111827;">{{SALDO}}</td>
                             </tr>
                           </table>
                         </td>
                       </tr>
 
-                      <!-- Aviso -->
+                      <!-- Folio UPC -->
+                      {{BLOQUE_UPC}}
+
+                      <!-- Dudas y aclaraciones -->
                       <tr>
-                        <td style="padding:0 32px 28px;">
+                        <td style="padding:16px 28px 24px;">
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                             <tr>
-                              <td style="background-color:#FAF5FF; border-left:4px solid #7C3AED; border-radius:6px; padding:14px 16px;">
-                                <p style="margin:0; font-size:12.5px; line-height:1.6; color:#4C1D95;"><strong>¿No reconoces este intento?</strong> Revisa tu historial de operaciones y actualiza tu NIP o contraseña desde la sección de <strong>Seguridad</strong>.</p>
+                              <td style="background-color:{{COLOR_ACLARACION_BG}}; border:1px solid {{COLOR_ACLARACION_BORDER}}; border-radius:12px; padding:16px 18px;">
+                                <div style="font-size:13px; font-weight:700; color:{{COLOR_ACLARACION_TEXT}}; margin-bottom:6px;">Dudas y aclaraciones:</div>
+                                <p style="margin:0; font-size:13px; line-height:1.55; color:{{COLOR_ACLARACION_TEXT}};">{{LEYENDA}}</p>
                               </td>
                             </tr>
                           </table>
@@ -315,8 +384,8 @@ public class EmailServiceImpl implements EmailService {
 
                       <!-- Pie -->
                       <tr>
-                        <td align="center" style="background-color:#F5F3FF; border-top:1px solid #DDD6FE; padding:20px 32px;">
-                          <p style="margin:0; font-size:11px; line-height:1.6; color:#6B7280;">Este es un mensaje automático de GestoPago Banco Digital.<br>&copy; 2026 GestoPago Banco Digital. Todos los derechos reservados.</p>
+                        <td align="center" style="background-color:#F9FAFB; border-top:1px solid #F1F2F6; padding:20px 28px;">
+                          <p style="margin:0; font-size:11.5px; line-height:1.6; color:#9CA3AF;">Este es un mensaje automático, por favor no respondas a este correo.<br>&copy; 2026 GestoPago. Todos los derechos reservados.</p>
                         </td>
                       </tr>
 
@@ -329,16 +398,28 @@ public class EmailServiceImpl implements EmailService {
             """;
 
         return plantilla
-                .replace("{{ESTATUS}}", escaparHtml(estatus))
+                .replace("{{TITULO}}", escaparHtml(tituloTicket))
+                .replace("{{COLOR_BORDE_CARD}}", colorBordeCard)
+                .replace("{{COLOR_HEADER_BG}}", colorHeaderBg)
+                .replace("{{COLOR_ESTADO}}", colorEstado)
+                .replace("{{ESTADO}}", escaparHtml(estado))
+                .replace("{{MENSAJE}}", escaparHtml(mensaje))
+                .replace("{{SERVICIO}}", escaparHtml(servicio))
                 .replace("{{PRODUCTO}}", escaparHtml(producto))
-                .replace("{{MONTO}}", escaparHtml(monto))
-                .replace("{{CUENTA}}", escaparHtml(cuenta))
-                .replace("{{REFERENCIA}}", escaparHtml(referencia))
-                .replace("{{FOLIO}}", escaparHtml(folio))
-                .replace("{{UPC}}", escaparHtml(upc))
+                .replace("{{DESTINO}}", escaparHtml(destino))
+                .replace("{{CUENTA}}", escaparHtml(cuentaOrigen))
                 .replace("{{FECHA}}", escaparHtml(fecha))
-                .replace("{{CODIGO_PROVEEDOR}}", escaparHtml(codigoProveedor))
-                .replace("{{MOTIVO}}", escaparHtml(motivo));
+                .replace("{{CODIGO}}", escaparHtml(codigoRespuesta))
+                .replace("{{FILA_AUTORIZACION}}", filaAutorizacion)
+                .replace("{{ETIQUETA_MONTO}}", escaparHtml(etiquetaMonto))
+                .replace("{{MONTO}}", escaparHtml(monto))
+                .replace("{{ETIQUETA_SALDO}}", escaparHtml(etiquetaSaldo))
+                .replace("{{SALDO}}", escaparHtml(saldoEnCuenta))
+                .replace("{{BLOQUE_UPC}}", bloqueUpc)
+                .replace("{{COLOR_ACLARACION_BG}}", colorAclaracionBg)
+                .replace("{{COLOR_ACLARACION_BORDER}}", colorAclaracionBorder)
+                .replace("{{COLOR_ACLARACION_TEXT}}", colorAclaracionTexto)
+                .replace("{{LEYENDA}}", escaparHtml(leyendaAclaraciones));
     }
 
     private static String escaparHtml(String texto) {
@@ -366,7 +447,7 @@ public class EmailServiceImpl implements EmailService {
 
             String sender = (remitente != null && remitente.contains("@") && !remitente.endsWith("@gmail.com"))
                     ? remitente
-                    : "GestoPago Banco Digital <onboarding@resend.dev>";
+                    : "GestoPago <onboarding@resend.dev>";
 
             Map<String, Object> body = new HashMap<>();
             body.put("from", sender);
@@ -403,7 +484,7 @@ public class EmailServiceImpl implements EmailService {
             String senderEmail = remitente.trim();
 
             Map<String, Object> body = new HashMap<>();
-            body.put("sender", Map.of("name", "GestoPago Banco Digital", "email", senderEmail));
+            body.put("sender", Map.of("name", "GestoPago", "email", senderEmail));
             body.put("to", List.of(Map.of("email", destinatario)));
             body.put("subject", asunto);
             body.put("textContent", contenidoPlano);
@@ -434,7 +515,7 @@ public class EmailServiceImpl implements EmailService {
                     new org.springframework.mail.javamail.MimeMessageHelper(mimeMessage, true, "UTF-8");
 
             if (remitente != null && !remitente.trim().isEmpty()) {
-                helper.setFrom(remitente, "GestoPago Banco Digital");
+                helper.setFrom(remitente, "GestoPago");
             }
             helper.setTo(destinatario);
             helper.setSubject(asunto);

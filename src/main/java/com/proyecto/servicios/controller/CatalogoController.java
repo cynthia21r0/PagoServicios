@@ -34,7 +34,7 @@ public class CatalogoController {
         if (catalogo.isEmpty()) {
             GenericResponse<Void> respuesta = new GenericResponse<>();
             respuesta.setCodigo(1);
-            respuesta.setMensaje("El catalogo de GestoPago no ha sido cargado aun en MongoDB");
+            respuesta.setMensaje("El catalogo de productos no esta disponible");
             return new ResponseEntity<>(respuesta, HttpStatus.NOT_FOUND);
         }
         return new ResponseEntity<>(catalogo, HttpStatus.OK);

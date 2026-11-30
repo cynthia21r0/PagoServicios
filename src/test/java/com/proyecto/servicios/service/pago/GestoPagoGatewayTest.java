@@ -94,12 +94,13 @@ class GestoPagoGatewayTest {
     }
 
     @Test
-    @DisplayName("Cada UPC generado es distinto y lleva el distribuidor")
+    @DisplayName("Cada UPC generado es distinto y tiene exactamente 10 digitos")
     void upcUnico() {
         String a = gateway.generarUpc();
         String b = gateway.generarUpc();
         assertNotEquals(a, b);
-        assertTrue(a.length() >= 10 && a.length() <= 15);
+        assertEquals(10, a.length());
+        assertTrue(a.matches("^\\d{10}$"));
     }
 
     @Test

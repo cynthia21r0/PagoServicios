@@ -1,5 +1,6 @@
 package com.proyecto.servicios.model.transaccion;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,6 +13,7 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class TicketResponseDTO {
     private String titulo;
     private Long folio;
@@ -22,9 +24,12 @@ public class TicketResponseDTO {
     private String producto;
     private String referenciaOTelefono;
     private BigDecimal monto;
+    private BigDecimal saldoDisponible;
     private String numeroCuenta;
     private LocalDateTime fechaOperacion;
     private String estatus;
+    private String mensaje;
+    private String codigoRespuesta;
     private String leyenda;
     private String emisor;
 }
