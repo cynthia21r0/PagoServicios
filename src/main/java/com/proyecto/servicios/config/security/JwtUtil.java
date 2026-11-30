@@ -10,14 +10,12 @@ import org.springframework.stereotype.Component;
 
 import java.security.Key;
 import java.time.Instant;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 @Component
-@SuppressWarnings("java:S2143")
 public class JwtUtil {
 
     public static final String CLAIM_TYPE = "type";
@@ -41,7 +39,7 @@ public class JwtUtil {
     }
 
     public Instant extractExpiration(String token) {
-        return extractClaim(token, claims -> claims.getExpiration().toInstant());
+        return extractClaim(token, claims -> Instant.ofEpochSecond(claims.get(Claims.EXPIRATION, Number.class).longValue()));
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
@@ -83,22 +81,14 @@ public class JwtUtil {
         Map<String, Object> claims = new HashMap<>();
         claims.put(CLAIM_CLIENT_ID, clientId);
         claims.put("scope", scopes.stream().map(s -> "SCOPE_" + s).toList());
-        Instant now = Instant.now();
-        return Jwts.builder().setClaims(claims).setSubject("client:" + clientId)
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plusSeconds(CLIENT_TOKEN_TTL_SECONDS)))
-                .signWith(key).compact();
+        return firmarToken(claims, "client:" + clientId, CLIENT_TOKEN_TTL_SECONDS);
     }
 
     public String generatePreAuthToken(String username, String deviceId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put(CLAIM_TYPE, TYPE_PRE_AUTH);
         claims.put(CLAIM_DEVICE_ID, deviceId);
-        Instant now = Instant.now();
-        return Jwts.builder().setClaims(claims).setSubject(username)
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plusSeconds(PRE_AUTH_TTL_SECONDS)))
-                .signWith(key).compact();
+        return firmarToken(claims, username, PRE_AUTH_TTL_SECONDS);
     }
 
     public boolean isValidPreAuthToken(String token, String username) {
@@ -123,11 +113,14 @@ public class JwtUtil {
     }
 
     private String createToken(Map<String, Object> claims, String subject) {
+        return firmarToken(claims, subject, USER_TOKEN_TTL_SECONDS);
+    }
+
+    private String firmarToken(Map<String, Object> claims, String subject, long ttlSeconds) {
         Instant now = Instant.now();
-        return Jwts.builder().setClaims(claims).setSubject(subject)
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plusSeconds(USER_TOKEN_TTL_SECONDS)))
-                .signWith(key).compact();
+        claims.put(Claims.ISSUED_AT, now.getEpochSecond());
+        claims.put(Claims.EXPIRATION, now.plusSeconds(ttlSeconds).getEpochSecond());
+        return Jwts.builder().setClaims(claims).setSubject(subject).signWith(key).compact();
     }
 
     public Boolean validateToken(String token, UserDetails userDetails) {
