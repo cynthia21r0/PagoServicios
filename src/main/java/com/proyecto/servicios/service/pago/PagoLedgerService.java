@@ -19,11 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.EnumSet;
 
 @Slf4j
 @Service
 public class PagoLedgerService {
+
+    private static final ZoneId ZONA_MX = ZoneId.of("America/Mexico_City");
 
     private final CuentaRepository cuentaRepository;
     private final TransaccionRepository transaccionRepository;
@@ -61,7 +64,7 @@ public class PagoLedgerService {
                         cuenta.getNumeroCuenta(), huella,
                         EnumSet.of(EstatusTransaccion.PENDIENTE, EstatusTransaccion.PENDIENTE_CONCILIACION,
                                 EstatusTransaccion.EXITOSA),
-                        LocalDateTime.now().minusSeconds(ventana))
+                        LocalDateTime.now(ZONA_MX).minusSeconds(ventana))
                 .isPresent()) {
             throw new DuplicateResourceException(
                     "Se detecto una solicitud identica reciente; espere unos segundos antes de repetirla");

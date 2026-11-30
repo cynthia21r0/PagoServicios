@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +30,8 @@ import java.util.Optional;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends com.proyecto.servicios.controller.ValidadorCampos {
+
+    private static final ZoneId ZONA_MX = ZoneId.of("America/Mexico_City");
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<GenericResponse<Void>> handleConstraintViolation(ConstraintViolationException ex) {
@@ -203,7 +206,7 @@ public class GlobalExceptionHandler extends com.proyecto.servicios.controller.Va
                 .status(status.value())
                 .codigo(status.value())
                 .mensaje(message)
-                .timestamp(LocalDateTime.now())
+                .timestamp(LocalDateTime.now(ZONA_MX))
                 .errores(errores)
                 .build();
         return new ResponseEntity<>(response, status);

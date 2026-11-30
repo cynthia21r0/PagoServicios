@@ -23,11 +23,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class UsuarioServiceImpl implements UsuarioService {
+
+    private static final String MSG_USUARIO_NO_ENCONTRADO_ID = "Usuario no encontrado con ID: ";
+    private static final Set<String> CAMPOS_ORDENABLES = Set.of("id", "correo", "activo", "fechacreacion");
 
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
@@ -55,7 +61,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .correo(request.getCorreo().trim().toLowerCase())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .cliente(cliente)
-                .activo(request.getActivo() != null ? request.getActivo() : true)
+                .activo(Objects.requireNonNullElse(request.getActivo(), Boolean.TRUE))
                 .build();
 
         Usuario guardado = usuarioRepository.save(usuario);
@@ -66,41 +72,38 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional(readOnly = true)
     public Page<UsuarioResponseDTO> buscarUsuarios(UsuarioBusquedaRequest request) {
-        int page = 0;
-        int size = 10;
-        String sortBy = "id";
-        Sort.Direction direction = Sort.Direction.ASC;
-
-        if (request != null) {
-            if (request.getPagina() != null && request.getPagina() >= 0) {
-                page = request.getPagina();
-            }
-            if (request.getTamanio() != null && request.getTamanio() > 0) {
-                size = request.getTamanio();
-            }
-            if (request.getOrdenarPor() != null && !request.getOrdenarPor().isBlank()) {
-                String campo = request.getOrdenarPor().trim();
-                if ("id".equalsIgnoreCase(campo) || "correo".equalsIgnoreCase(campo) 
-                        || "activo".equalsIgnoreCase(campo) || "fechaCreacion".equalsIgnoreCase(campo)) {
-                    sortBy = campo;
-                }
-            }
-            if ("DESC".equalsIgnoreCase(request.getDireccion())) {
-                direction = Sort.Direction.DESC;
-            }
-        }
-
-        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy));
+        Pageable pageable = construirPageable(request);
         Page<Usuario> usuariosPage = usuarioRepository.findAll(UsuarioSpecification.conFiltros(request), pageable);
 
         return usuariosPage.map(usuarioMapper::toResponseDTO);
+    }
+
+    private Pageable construirPageable(UsuarioBusquedaRequest request) {
+        if (request == null) {
+            return PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "id"));
+        }
+        int page = (request.getPagina() != null && request.getPagina() >= 0) ? request.getPagina() : 0;
+        int size = (request.getTamanio() != null && request.getTamanio() > 0) ? request.getTamanio() : 10;
+        String sortBy = resolverCampoOrden(request.getOrdenarPor());
+        Sort.Direction direction = "DESC".equalsIgnoreCase(request.getDireccion())
+                ? Sort.Direction.DESC
+                : Sort.Direction.ASC;
+        return PageRequest.of(page, size, Sort.by(direction, sortBy));
+    }
+
+    private String resolverCampoOrden(String ordenarPor) {
+        if (ordenarPor == null || ordenarPor.isBlank()) {
+            return "id";
+        }
+        String campo = ordenarPor.trim();
+        return CAMPOS_ORDENABLES.contains(campo.toLowerCase(Locale.ROOT)) ? campo : "id";
     }
 
     @Override
     @Transactional
     public UsuarioResponseDTO actualizarUsuario(UsuarioActualizaRequest request) {
         Usuario usuario = usuarioRepository.findById(request.getId())
-                .orElseThrow(() -> new UsuarioNoEncontradoException("Usuario no encontrado con ID: " + request.getId()));
+                .orElseThrow(() -> new UsuarioNoEncontradoException(MSG_USUARIO_NO_ENCONTRADO_ID + request.getId()));
 
         if (request.getCorreo() != null && !request.getCorreo().isBlank()) {
             String nuevoCorreo = request.getCorreo().trim().toLowerCase();
@@ -127,7 +130,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Transactional
     public UsuarioResponseDTO cambiarEstado(UsuarioCambioEstadoRequest request) {
         Usuario usuario = usuarioRepository.findById(request.getId())
-                .orElseThrow(() -> new UsuarioNoEncontradoException("Usuario no encontrado con ID: " + request.getId()));
+                .orElseThrow(() -> new UsuarioNoEncontradoException(MSG_USUARIO_NO_ENCONTRADO_ID + request.getId()));
 
         if (usuario.getActivo().equals(request.getActivo())) {
             throw new ReglaNegocioException("El usuario ya se encuentra con el estado: " + (request.getActivo() ? "ACTIVO" : "INACTIVO"));
@@ -143,7 +146,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Transactional
     public void eliminarUsuario(UsuarioEliminaRequest request) {
         Usuario usuario = usuarioRepository.findById(request.getId())
-                .orElseThrow(() -> new UsuarioNoEncontradoException("Usuario no encontrado con ID: " + request.getId()));
+                .orElseThrow(() -> new UsuarioNoEncontradoException(MSG_USUARIO_NO_ENCONTRADO_ID + request.getId()));
 
         usuario.setActivo(false);
         usuarioRepository.save(usuario);

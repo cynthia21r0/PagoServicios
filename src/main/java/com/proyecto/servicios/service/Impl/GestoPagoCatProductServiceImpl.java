@@ -51,7 +51,7 @@ public class GestoPagoCatProductServiceImpl implements GestoPagoCatProductServic
             try {
                 GestoPagoCatProductResponse response = llamarYValidar();
                 log.info("Catalogo de productos obtenido correctamente ({} productos)",
-                        response.getProductos().getProductos().size());
+                        response.getProductos().getLista().size());
                 return response;
             } catch (GestoPagoCatProductException ex) {
                 log.error("Intento {}/{} fallido: {}", intento, MAX_REINTENTOS, ex.getMessage());
@@ -93,7 +93,7 @@ public class GestoPagoCatProductServiceImpl implements GestoPagoCatProductServic
             this.catalogoCache = response;
             catalogoService.reemplazarCatalogo(response);
             log.info("Catalogo GestoPago cargado y persistido en MongoDB ({} productos)",
-                    response.getProductos().getProductos().size());
+                    response.getProductos().getLista().size());
         } catch (GestoPagoCatProductException ex) {
             log.error("No fue posible poblar el catalogo en la ejecucion programada: {}", ex.getMessage());
         }
@@ -154,8 +154,8 @@ public class GestoPagoCatProductServiceImpl implements GestoPagoCatProductServic
         if (response.getMensaje() == null || response.getMensaje().getCodigo() == null) {
             throw new GestoPagoCatProductException("La respuesta de GestoPago no contiene el mensaje de operacion");
         }
-        if (response.getProductos() == null || response.getProductos().getProductos() == null
-                || response.getProductos().getProductos().isEmpty()) {
+        if (response.getProductos() == null || response.getProductos().getLista() == null
+                || response.getProductos().getLista().isEmpty()) {
             throw new GestoPagoCatProductException("El catalogo de GestoPago no contiene productos");
         }
     }

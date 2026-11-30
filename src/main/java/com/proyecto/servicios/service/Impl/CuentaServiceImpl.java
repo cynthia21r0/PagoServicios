@@ -11,11 +11,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 public class CuentaServiceImpl implements CuentaService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Autowired
     private CuentaRepository cuentaRepository;
@@ -63,7 +65,7 @@ public class CuentaServiceImpl implements CuentaService {
     private String generarNumeroCuentaUnico() {
         String numCuenta;
         do {
-            numCuenta = String.format("%010d", (long) (Math.random() * 10000000000L));
+            numCuenta = String.format("%010d", SECURE_RANDOM.nextLong(10000000000L));
         } while (cuentaRepository.existsByNumeroCuenta(numCuenta));
         return numCuenta;
     }

@@ -9,12 +9,15 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.List;
 
 @Slf4j
 @Service
 public class ConciliacionService {
+
+    private static final ZoneId ZONA_MX = ZoneId.of("America/Mexico_City");
 
     private final TransaccionRepository transaccionRepository;
     private final PagoLedgerService ledger;
@@ -42,7 +45,7 @@ public class ConciliacionService {
         List<Transaccion> pendientes = transaccionRepository
                 .findByEstatusInAndFechaActualizacionBeforeAndIntentosConciliacionLessThan(
                         EnumSet.of(EstatusTransaccion.PENDIENTE, EstatusTransaccion.PENDIENTE_CONCILIACION),
-                        LocalDateTime.now().minusMinutes(config.getEsperaMinutos()),
+                        LocalDateTime.now(ZONA_MX).minusMinutes(config.getEsperaMinutos()),
                         config.getMaxIntentos());
         if (pendientes.isEmpty()) {
             return;

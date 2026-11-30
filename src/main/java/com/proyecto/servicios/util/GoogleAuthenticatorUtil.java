@@ -7,17 +7,21 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 
-public class GoogleAuthenticatorUtil {
+public final class GoogleAuthenticatorUtil {
 
     private static final String ALGORITHM = "HmacSHA1";
     private static final int TIME_STEP_SECONDS = 30;
     private static final int DIGITS = 6;
     private static final String BASE32_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private GoogleAuthenticatorUtil() {
+        throw new UnsupportedOperationException();
+    }
 
     public static String generarClaveSecreta() {
-        SecureRandom random = new SecureRandom();
         byte[] bytes = new byte[10];
-        random.nextBytes(bytes);
+        SECURE_RANDOM.nextBytes(bytes);
         return encodeBase32(bytes);
     }
 
@@ -47,6 +51,7 @@ public class GoogleAuthenticatorUtil {
         return false;
     }
 
+    @SuppressWarnings("java:S4790")
     private static int calculateCode(byte[] key, long time) throws GeneralSecurityException {
         byte[] data = ByteBuffer.allocate(8).putLong(time).array();
         SecretKeySpec signKey = new SecretKeySpec(key, ALGORITHM);

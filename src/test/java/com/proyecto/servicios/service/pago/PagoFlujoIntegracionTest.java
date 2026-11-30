@@ -119,7 +119,7 @@ class PagoFlujoIntegracionTest {
         props.setApiKey("api-key-de-prueba");
 
         client = mock(GestoPagoTxClient.class);
-        GestoPagoGateway gateway = new GestoPagoGateway(client, new GestoPagoCryptoUtil(KEY, IV), new ObjectMapper(), props, 83);
+        GestoPagoGateway gateway = new GestoPagoGateway(client, new GestoPagoCryptoUtil(KEY, IV), new ObjectMapper(), props);
         ledger = new PagoLedgerService(cuentaRepo, txRepo, props);
         servicio = new TransaccionServiceImpl(
                 new AutorizacionClienteValidator(usuarioRepo, cuentaRepo, encoder),
@@ -314,7 +314,7 @@ class PagoFlujoIntegracionTest {
         props.setApiKey("k");
         props.getConciliacion().setReenvioMismoUpc(true);
         props.getConciliacion().setEsperaMinutos(1);
-        GestoPagoGateway gateway = new GestoPagoGateway(client, new GestoPagoCryptoUtil(KEY, IV), new ObjectMapper(), props, 83);
+        GestoPagoGateway gateway = new GestoPagoGateway(client, new GestoPagoCryptoUtil(KEY, IV), new ObjectMapper(), props);
         when(txRepo.findByEstatusInAndFechaActualizacionBeforeAndIntentosConciliacionLessThan(any(), any(), anyInt()))
                 .thenReturn(List.of(tx));
 

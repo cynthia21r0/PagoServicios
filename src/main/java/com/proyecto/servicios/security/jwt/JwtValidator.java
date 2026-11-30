@@ -8,7 +8,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.util.Date;
 
 @Slf4j
 @Component
@@ -27,8 +26,8 @@ public class JwtValidator {
             Claims claims = jwtDecoder.decodeClaims(token);
             String username = claims.getSubject();
 
-            Date expiration = claims.getExpiration();
-            if (expiration != null && expiration.toInstant().isBefore(Instant.now())) {
+            Instant expiration = claims.getExpiration() != null ? claims.getExpiration().toInstant() : null;
+            if (expiration != null && expiration.isBefore(Instant.now())) {
                 log.warn("[JWT EXPIRADO] El token para {} expiró en {}", username, expiration);
                 throw new TokenValidationException("El token ha expirado");
             }

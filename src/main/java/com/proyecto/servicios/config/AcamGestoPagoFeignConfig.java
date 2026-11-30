@@ -8,7 +8,7 @@ import feign.Retryer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 
-public class acamGestoPagoFeignConfig {
+public class AcamGestoPagoFeignConfig {
 
     @Bean
     public RequestInterceptor gestoPagoAuthInterceptor(

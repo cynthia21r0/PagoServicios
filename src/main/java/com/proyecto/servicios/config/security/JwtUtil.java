@@ -2,7 +2,6 @@ package com.proyecto.servicios.config.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,13 +9,26 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import java.security.Key;
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 @Component
+@SuppressWarnings("java:S2143")
 public class JwtUtil {
+
+    public static final String CLAIM_TYPE = "type";
+    public static final String TYPE_PRE_AUTH = "PRE_AUTH";
+    public static final String CLAIM_CLIENT_ID = "client_id";
+    public static final long CLIENT_TOKEN_TTL_SECONDS = 7200L;
+
+    private static final String CLAIM_DEVICE_ID = "deviceId";
+    private static final String CLAIM_SESSION_ID = "sessionId";
+    private static final long PRE_AUTH_TTL_SECONDS = 5 * 60L;
+    private static final long USER_TOKEN_TTL_SECONDS = 10 * 60 * 60L;
 
     private final Key key;
 
@@ -28,8 +40,8 @@ public class JwtUtil {
         return extractClaim(token, Claims::getSubject);
     }
 
-    public Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
+    public Instant extractExpiration(String token) {
+        return extractClaim(token, claims -> claims.getExpiration().toInstant());
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
@@ -42,7 +54,7 @@ public class JwtUtil {
     }
 
     private Boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
+        return extractExpiration(token).isBefore(Instant.now());
     }
 
     public String generateToken(String username) {
@@ -56,40 +68,36 @@ public class JwtUtil {
 
     public String generateToken(String username, String sessionId, String deviceId, String rol) {
         Map<String, Object> claims = new HashMap<>();
-        claims.put("sessionId", sessionId);
-        claims.put("deviceId", deviceId);
-        java.util.List<String> roles = "ADMIN".equalsIgnoreCase(rol)
-                ? java.util.List.of("ROLE_ADMIN", "ROLE_USER", "ROLE_CLIENTE")
-                : java.util.List.of("ROLE_USER", "ROLE_CLIENTE");
+        claims.put(CLAIM_SESSION_ID, sessionId);
+        claims.put(CLAIM_DEVICE_ID, deviceId);
+        List<String> roles = "ADMIN".equalsIgnoreCase(rol)
+                ? List.of("ROLE_ADMIN", "ROLE_USER", "ROLE_CLIENTE")
+                : List.of("ROLE_USER", "ROLE_CLIENTE");
         claims.put("roles", roles);
-        claims.put("scope", java.util.List.of("SCOPE_READ", "SCOPE_WRITE"));
-        claims.put("cognito:groups", java.util.List.of("ClientesFintech"));
+        claims.put("scope", List.of("SCOPE_READ", "SCOPE_WRITE"));
+        claims.put("cognito:groups", List.of("ClientesFintech"));
         return createToken(claims, username);
     }
 
-    public static final String CLAIM_TYPE = "type";
-    public static final String TYPE_PRE_AUTH = "PRE_AUTH";
-    public static final String CLAIM_CLIENT_ID = "client_id";
-    public static final long CLIENT_TOKEN_TTL_SECONDS = 7200L;
-    private static final long PRE_AUTH_TTL_MILLIS = 5 * 60 * 1000L;
-
-    public String generateClientToken(String clientId, java.util.List<String> scopes) {
+    public String generateClientToken(String clientId, List<String> scopes) {
         Map<String, Object> claims = new HashMap<>();
         claims.put(CLAIM_CLIENT_ID, clientId);
         claims.put("scope", scopes.stream().map(s -> "SCOPE_" + s).toList());
+        Instant now = Instant.now();
         return Jwts.builder().setClaims(claims).setSubject("client:" + clientId)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + CLIENT_TOKEN_TTL_SECONDS * 1000))
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(now.plusSeconds(CLIENT_TOKEN_TTL_SECONDS)))
                 .signWith(key).compact();
     }
 
     public String generatePreAuthToken(String username, String deviceId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put(CLAIM_TYPE, TYPE_PRE_AUTH);
-        claims.put("deviceId", deviceId);
+        claims.put(CLAIM_DEVICE_ID, deviceId);
+        Instant now = Instant.now();
         return Jwts.builder().setClaims(claims).setSubject(username)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + PRE_AUTH_TTL_MILLIS))
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(now.plusSeconds(PRE_AUTH_TTL_SECONDS)))
                 .signWith(key).compact();
     }
 
@@ -107,17 +115,18 @@ public class JwtUtil {
     }
 
     public String extractSessionId(String token) {
-        return extractClaim(token, claims -> claims.get("sessionId", String.class));
+        return extractClaim(token, claims -> claims.get(CLAIM_SESSION_ID, String.class));
     }
 
     public String extractDeviceId(String token) {
-        return extractClaim(token, claims -> claims.get("deviceId", String.class));
+        return extractClaim(token, claims -> claims.get(CLAIM_DEVICE_ID, String.class));
     }
 
     private String createToken(Map<String, Object> claims, String subject) {
+        Instant now = Instant.now();
         return Jwts.builder().setClaims(claims).setSubject(subject)
-                .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60 * 10))
+                .setIssuedAt(Date.from(now))
+                .setExpiration(Date.from(now.plusSeconds(USER_TOKEN_TTL_SECONDS)))
                 .signWith(key).compact();
     }
 

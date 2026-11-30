@@ -1,13 +1,11 @@
 package com.proyecto.servicios.security;
 
-import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.ArrayList;
 import java.util.List;
 
-@Data
 @Configuration
 @ConfigurationProperties(prefix = "app.security")
 public class SecurityProperties {
@@ -27,4 +25,28 @@ public class SecurityProperties {
 
     private boolean enableSingleSession = true;
     private long sessionTimeoutMinutes = 120;
+
+    public List<String> getPublicPaths() {
+        return publicPaths;
+    }
+
+    public void setPublicPaths(List<String> publicPaths) {
+        this.publicPaths = publicPaths;
+    }
+
+    public boolean isEnableSingleSession() {
+        return enableSingleSession;
+    }
+
+    public void setEnableSingleSession(boolean enableSingleSession) {
+        this.enableSingleSession = enableSingleSession;
+    }
+
+    public long getSessionTimeoutMinutes() {
+        return sessionTimeoutMinutes;
+    }
+
+    public void setSessionTimeoutMinutes(long sessionTimeoutMinutes) {
+        this.sessionTimeoutMinutes = sessionTimeoutMinutes;
+    }
 }

@@ -60,7 +60,7 @@ class GestoPagoGatewayTest {
         props = new GestoPagoTxProperties();
         props.setUnidad("083");
         props.setApiKey("api-key-de-prueba");
-        gateway = new GestoPagoGateway(client, crypto, new ObjectMapper(), props, 83);
+        gateway = new GestoPagoGateway(client, crypto, new ObjectMapper(), props);
     }
 
     private static Request fakeRequest() {
@@ -239,7 +239,7 @@ class GestoPagoGatewayTest {
     @DisplayName("Falla de cifrado local -> NO_ENVIADO sin llamar al proveedor")
     void fallaCifrado() {
         GestoPagoGateway sinLlave = new GestoPagoGateway(client, new GestoPagoCryptoUtil("no-es-base64!", IV),
-                new ObjectMapper(), props, 83);
+                new ObjectMapper(), props);
         assertEquals(Tipo.NO_ENVIADO, sinLlave.enviar("{}", "UPC").tipo());
         org.mockito.Mockito.verifyNoInteractions(client);
     }

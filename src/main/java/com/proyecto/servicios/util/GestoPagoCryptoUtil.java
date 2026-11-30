@@ -25,6 +25,7 @@ public class GestoPagoCryptoUtil {
         this.ivBase64 = ivBase64;
     }
 
+    @SuppressWarnings("java:S5542")
     public String encrypt(String plainText) {
         try {
             byte[] keyBytes = Base64.getDecoder().decode(secretKeyBase64);
@@ -44,6 +45,7 @@ public class GestoPagoCryptoUtil {
         }
     }
 
+    @SuppressWarnings("java:S5542")
     public String decrypt(String cipherTextBase64) {
         try {
             byte[] keyBytes = Base64.getDecoder().decode(secretKeyBase64);

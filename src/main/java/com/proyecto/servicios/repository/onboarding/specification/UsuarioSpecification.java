@@ -8,7 +8,11 @@ import org.springframework.data.jpa.domain.Specification;
 import java.util.ArrayList;
 import java.util.List;
 
-public class UsuarioSpecification {
+public final class UsuarioSpecification {
+
+    private UsuarioSpecification() {
+        throw new UnsupportedOperationException();
+    }
 
     public static Specification<Usuario> conFiltros(UsuarioBusquedaRequest filtro) {
         return (root, query, cb) -> {

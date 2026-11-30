@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Data
 @Builder
@@ -18,7 +19,7 @@ public class GenericResponse<T> {
     private Integer status;
     private Integer codigo;
     @Builder.Default
-    private LocalDateTime timestamp = LocalDateTime.now();
+    private LocalDateTime timestamp = LocalDateTime.now(ZoneId.of("America/Mexico_City"));
     private T data;
     private Object errores;
 }

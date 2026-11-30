@@ -90,7 +90,7 @@ class CatalogoServiceImplTest {
         mensaje.setTexto("Operacion realizada con exito");
         respuesta.setMensaje(mensaje);
         respuesta.setProductos(new Productos());
-        respuesta.getProductos().setProductos(List.of(producto("ABIB 100", "14302", "100.0"),
+        respuesta.getProductos().setLista(List.of(producto("ABIB 100", "14302", "100.0"),
                 producto("ABIB 130", "14305", "130.0")));
         return respuesta;
     }

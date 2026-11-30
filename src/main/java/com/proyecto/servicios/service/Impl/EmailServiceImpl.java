@@ -51,16 +51,14 @@ public class EmailServiceImpl implements EmailService {
 
         String contenidoHtml = construirHtmlOtp(codigoOtp);
 
-        if (resendApiKey != null && !resendApiKey.trim().isEmpty()) {
-            if (enviarConResend(destinatario, asunto, contenidoPlano, contenidoHtml)) {
-                return;
-            }
+        if (resendApiKey != null && !resendApiKey.trim().isEmpty()
+                && enviarConResend(destinatario, asunto, contenidoPlano, contenidoHtml)) {
+            return;
         }
 
-        if (brevoApiKey != null && !brevoApiKey.trim().isEmpty()) {
-            if (enviarConBrevo(destinatario, asunto, contenidoPlano, contenidoHtml)) {
-                return;
-            }
+        if (brevoApiKey != null && !brevoApiKey.trim().isEmpty()
+                && enviarConBrevo(destinatario, asunto, contenidoPlano, contenidoHtml)) {
+            return;
         }
 
         enviarConSmtp(destinatario, asunto, contenidoPlano, contenidoHtml);
