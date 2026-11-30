@@ -11,12 +11,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
+    private static final ZoneId ZONA_MX = ZoneId.of("America/Mexico_City");
     private static final int OTP_EXPIRACION_MINUTOS = 3;
     private static final int OTP_ENFRIAMIENTO_SEGUNDOS = 60;
     private final UsuarioRepository usuarioRepository;
@@ -28,7 +30,7 @@ public class AuthServiceImpl implements AuthService {
     public String solicitarOtp(Usuario usuario) {
         if (usuario.getOtpExpiracion() != null) {
             OffsetDateTime emitido = usuario.getOtpExpiracion().minusMinutes(OTP_EXPIRACION_MINUTOS);
-            if (OffsetDateTime.now().isBefore(emitido.plusSeconds(OTP_ENFRIAMIENTO_SEGUNDOS))) {
+            if (OffsetDateTime.now(ZONA_MX).isBefore(emitido.plusSeconds(OTP_ENFRIAMIENTO_SEGUNDOS))) {
                 throw new com.proyecto.servicios.exception.ReglaNegocioException(
                         "Espere un momento antes de solicitar un nuevo código.");
             }
@@ -38,7 +40,7 @@ public class AuthServiceImpl implements AuthService {
         String otp = String.valueOf(codigo);
 
         usuario.setOtpCode(otp);
-        usuario.setOtpExpiracion(OffsetDateTime.now().plusMinutes(OTP_EXPIRACION_MINUTOS));
+        usuario.setOtpExpiracion(OffsetDateTime.now(ZONA_MX).plusMinutes(OTP_EXPIRACION_MINUTOS));
         usuarioRepository.save(usuario);
 
         log.info("[2FA OTP] Código de verificación generado para {}", usuario.getCorreo());
@@ -59,7 +61,7 @@ public class AuthServiceImpl implements AuthService {
             return false;
         }
 
-        if (OffsetDateTime.now().isAfter(usuario.getOtpExpiracion())) {
+        if (OffsetDateTime.now(ZONA_MX).isAfter(usuario.getOtpExpiracion())) {
             limpiarOtp(usuario);
             return false;
         }

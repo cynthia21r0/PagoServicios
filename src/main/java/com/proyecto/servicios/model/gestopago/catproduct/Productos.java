@@ -12,5 +12,5 @@ import java.util.List;
 public class Productos {
 
     @XmlElement(name = "producto")
-    private List<Producto> productos;
+    private List<Producto> lista;
 }

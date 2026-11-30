@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class ClienteController {
 
+    private static final String MSG_CONSULTA_EXITOSA = "Consulta exitosa";
+
     private final ClienteService clienteService;
 
     @PostMapping
@@ -47,7 +49,7 @@ public class ClienteController {
 
         Page<ClienteResponseDTO> clientes = clienteService.buscarClientes(nombre, apellidoPaterno, apellidoMaterno, page, size);
         GenericResponse<PaginaResponseDTO<ClienteResponseDTO>> response = GenericResponse.<PaginaResponseDTO<ClienteResponseDTO>>builder()
-                .mensaje("Consulta exitosa")
+                .mensaje(MSG_CONSULTA_EXITOSA)
                 .data(PaginaResponseDTO.desde(clientes))
                 .status(HttpStatus.OK.value())
                 .codigo(HttpStatus.OK.value())
@@ -59,7 +61,7 @@ public class ClienteController {
     public ResponseEntity<GenericResponse<ClienteResponseDTO>> obtenerPorId(@RequestParam Long id) {
         verificarPropietario(id);
         GenericResponse<ClienteResponseDTO> response = GenericResponse.<ClienteResponseDTO>builder()
-                .mensaje("Consulta exitosa")
+                .mensaje(MSG_CONSULTA_EXITOSA)
                 .data(clienteService.buscarCliente(id))
                 .status(HttpStatus.OK.value())
                 .codigo(HttpStatus.OK.value())
@@ -75,7 +77,7 @@ public class ClienteController {
         ClienteResponseDTO cliente = clienteService.buscarCliente(rfc, curp);
         verificarPropietario(cliente.getId());
         GenericResponse<ClienteResponseDTO> response = GenericResponse.<ClienteResponseDTO>builder()
-                .mensaje("Consulta exitosa")
+                .mensaje(MSG_CONSULTA_EXITOSA)
                 .data(cliente)
                 .status(HttpStatus.OK.value())
                 .codigo(HttpStatus.OK.value())
@@ -88,7 +90,7 @@ public class ClienteController {
         ClienteResponseDTO cliente = clienteService.obtenerPorCurp(curp);
         verificarPropietario(cliente.getId());
         GenericResponse<ClienteResponseDTO> response = GenericResponse.<ClienteResponseDTO>builder()
-                .mensaje("Consulta exitosa")
+                .mensaje(MSG_CONSULTA_EXITOSA)
                 .data(cliente)
                 .status(HttpStatus.OK.value())
                 .codigo(HttpStatus.OK.value())
@@ -101,7 +103,7 @@ public class ClienteController {
         ClienteResponseDTO cliente = clienteService.obtenerPorRfc(rfc);
         verificarPropietario(cliente.getId());
         GenericResponse<ClienteResponseDTO> response = GenericResponse.<ClienteResponseDTO>builder()
-                .mensaje("Consulta exitosa")
+                .mensaje(MSG_CONSULTA_EXITOSA)
                 .data(cliente)
                 .status(HttpStatus.OK.value())
                 .codigo(HttpStatus.OK.value())

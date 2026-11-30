@@ -84,10 +84,9 @@ class TransaccionServiceImplTest {
     }
 
     private Transaccion con(EstatusTransaccion estatus) {
-        Transaccion t = Transaccion.builder().id(7L).numeroCuenta("0000000001").upc("UPC_83_X").claveIdempotencia(CLAVE)
+        return Transaccion.builder().id(7L).numeroCuenta("0000000001").upc("UPC_83_X").claveIdempotencia(CLAVE)
                 .monto(new BigDecimal("100.00")).saldoAnterior(new BigDecimal("500.00")).saldoNuevo(new BigDecimal("400.00"))
                 .nombreProducto("Recarga 100").estatus(estatus).build();
-        return t;
     }
 
     @Test

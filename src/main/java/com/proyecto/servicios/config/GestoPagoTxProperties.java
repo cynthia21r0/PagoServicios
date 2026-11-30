@@ -46,6 +46,14 @@ public class GestoPagoTxProperties {
     @Valid
     private Conciliacion conciliacion = new Conciliacion();
 
+    public void setCodigosPendientes(Set<String> codigosPendientes) {
+        this.codigosPendientes = codigosPendientes;
+    }
+
+    public void setMockSandbox(boolean mockSandbox) {
+        this.mockSandbox = mockSandbox;
+    }
+
     @Getter
     @Setter
     public static class Conciliacion {
@@ -55,6 +63,14 @@ public class GestoPagoTxProperties {
         @Min(1)
         private int maxIntentos = 5;
         private boolean reenvioMismoUpc = false;
+
+        public void setHabilitada(boolean habilitada) {
+            this.habilitada = habilitada;
+        }
+
+        public void setReenvioMismoUpc(boolean reenvioMismoUpc) {
+            this.reenvioMismoUpc = reenvioMismoUpc;
+        }
     }
 
     @Override

@@ -71,7 +71,7 @@ class GestoPagoCatProductServiceImplTest {
         assertNotNull(respuesta.getMensaje());
         assertEquals("01", respuesta.getMensaje().getCodigo());
         assertNotNull(respuesta.getProductos());
-        assertEquals(2, respuesta.getProductos().getProductos().size());
+        assertEquals(2, respuesta.getProductos().getLista().size());
     }
 
     @Test
@@ -93,7 +93,7 @@ class GestoPagoCatProductServiceImplTest {
         when(gestoPagoCatProduct.getProductList())
                 .thenThrow(new RuntimeException("connection refused"));
 
-        GestoPagoCatProductException ex = assertThrows(GestoPagoCatProductException.class,
+        assertThrows(GestoPagoCatProductException.class,
                 () -> servicio.obtenerCatalogoProductos());
 
         verify(gestoPagoCatProduct, times(3)).getProductList();
@@ -101,10 +101,10 @@ class GestoPagoCatProductServiceImplTest {
 
     @Test
     @DisplayName("Cuerpo vacio lanza excepcion")
-    void obtenerCatalogoProductos_cuerpoVacio() throws Exception {
+    void obtenerCatalogoProductos_cuerpoVacio() {
         when(gestoPagoCatProduct.getProductList()).thenReturn(ResponseEntity.ok(null));
 
-        GestoPagoCatProductException ex = assertThrows(GestoPagoCatProductException.class,
+        assertThrows(GestoPagoCatProductException.class,
                 () -> servicio.obtenerCatalogoProductos());
     }
 

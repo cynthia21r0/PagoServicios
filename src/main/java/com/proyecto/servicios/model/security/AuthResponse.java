@@ -19,9 +19,4 @@ public class AuthResponse {
     private Boolean primerRegistro2FA;
     private String telefonoEnmascarado;
     private String correoEnmascarado;
-
-    public AuthResponse(String token) {
-        this.token = token;
-        this.requiere2FA = false;
-    }
 }

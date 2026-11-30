@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 public class JwtAuthoritiesConverter implements Converter<Claims, Collection<GrantedAuthority>> {
 
     private static final String ROLE_PREFIX = "ROLE_";
+    private static final String SCOPE_PREFIX = "SCOPE_";
     private static final String REALM_ACCESS_CLAIM = "realm_access";
     private static final String ROLES_CLAIM = "roles";
     private static final String SCOPE_CLAIM = "scope";
@@ -42,14 +43,12 @@ public class JwtAuthoritiesConverter implements Converter<Claims, Collection<Gra
             list.stream()
                     .filter(String.class::isInstance)
                     .map(String.class::cast)
-                    .map(s -> s.startsWith("SCOPE_") ? s : "SCOPE_" + s.toUpperCase())
-                    .map(SimpleGrantedAuthority::new)
+                    .map(this::formatearScope)
                     .forEach(authorities::add);
         } else if (scopeObj instanceof String scopeStr) {
             Arrays.stream(scopeStr.split(" "))
                     .filter(s -> !s.isBlank())
-                    .map(s -> s.startsWith("SCOPE_") ? s : "SCOPE_" + s.toUpperCase())
-                    .map(SimpleGrantedAuthority::new)
+                    .map(this::formatearScope)
                     .forEach(authorities::add);
         }
 
@@ -66,6 +65,11 @@ public class JwtAuthoritiesConverter implements Converter<Claims, Collection<Gra
         }
 
         return authorities;
+    }
+
+    private GrantedAuthority formatearScope(String scope) {
+        String valor = scope.startsWith(SCOPE_PREFIX) ? scope : SCOPE_PREFIX + scope.toUpperCase();
+        return new SimpleGrantedAuthority(valor);
     }
 
     private GrantedAuthority formatearRol(String rol) {

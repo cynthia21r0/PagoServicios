@@ -23,11 +23,11 @@ public class CatalogoServiceImpl implements CatalogoService {
     @Override
     public void reemplazarCatalogo(GestoPagoCatProductResponse response) {
         if (response == null || response.getProductos() == null
-                || response.getProductos().getProductos() == null) {
+                || response.getProductos().getLista() == null) {
             throw new IllegalArgumentException("El catalogo a persistir no puede ser nulo");
         }
 
-        List<Producto> productos = response.getProductos().getProductos();
+        List<Producto> productos = response.getProductos().getLista();
         catalogoProductoRepository.deleteAll();
         List<CatalogoProducto> documentos = productos.stream()
                 .map(this::aDocumento)
@@ -42,7 +42,7 @@ public class CatalogoServiceImpl implements CatalogoService {
         boolean huboCambios = false;
         for (CatalogoProducto prod : lista) {
             if (prod.getUrlLogo() == null || prod.getUrlLogo().isBlank()) {
-                prod.setUrlLogo(com.proyecto.servicios.util.LogoServicioResolver.resolverLogo(prod.getIdServicio(), prod.getServicio()));
+                prod.setUrlLogo(com.proyecto.servicios.util.LogoServicioResolver.resolverLogo(prod.getIdServicio()));
                 huboCambios = true;
             }
         }
@@ -66,7 +66,7 @@ public class CatalogoServiceImpl implements CatalogoService {
         documento.setShowAyuda(producto.getShowAyuda());
         documento.setTipoReferencia(producto.getTipoReferencia());
         documento.setLegend(producto.getLegend());
-        documento.setUrlLogo(com.proyecto.servicios.util.LogoServicioResolver.resolverLogo(producto.getIdServicio(), producto.getServicio()));
+        documento.setUrlLogo(com.proyecto.servicios.util.LogoServicioResolver.resolverLogo(producto.getIdServicio()));
         return documento;
     }
 }

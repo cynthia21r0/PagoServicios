@@ -12,7 +12,6 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
@@ -30,7 +29,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
@@ -47,23 +45,20 @@ public class GestoPagoGateway {
     private final GestoPagoCryptoUtil cryptoUtil;
     private final ObjectMapper objectMapper;
     private final GestoPagoTxProperties properties;
-    private final Integer idDistribuidor;
 
     public GestoPagoGateway(GestoPagoTxClient client,
                             GestoPagoCryptoUtil cryptoUtil,
                             ObjectMapper objectMapper,
-                            GestoPagoTxProperties properties,
-                            @Value("${gestopago.auth.id-distribuidor}") Integer idDistribuidor) {
+                            GestoPagoTxProperties properties) {
         this.client = client;
         this.cryptoUtil = cryptoUtil;
         this.objectMapper = objectMapper;
         this.properties = properties;
-        this.idDistribuidor = idDistribuidor;
     }
 
     public String generarUpc() {
         long timestampParte = System.currentTimeMillis() % 1000000000L;
-        int randomTres = (int) (ThreadLocalRandom.current().nextDouble() * 900) + 100;
+        int randomTres = ThreadLocalRandom.current().nextInt(100, 1000);
         return String.format("%09d%03d", timestampParte, randomTres);
     }
 

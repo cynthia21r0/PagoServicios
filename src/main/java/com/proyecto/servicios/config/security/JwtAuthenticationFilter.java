@@ -38,44 +38,62 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        final String authorizationHeader = request.getHeader("Authorization");
-        final String headerDeviceId = request.getHeader("X-Device-Id");
+        String jwt = extraerJwt(request);
+        Claims claims = decodificarClaims(jwt);
 
-        Claims claims = null;
-        String jwt = null;
-
-        if (authorizationHeader != null && authorizationHeader.startsWith(BEARER_PREFIX)) {
-            jwt = authorizationHeader.substring(BEARER_PREFIX.length());
-            try {
-                claims = jwtDecoder.decodeClaims(jwt);
-            } catch (TokenValidationException e) {
-                log.debug("JWT rechazado: {}", e.getMessage());
-            }
-        }
-
-        if (claims != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            if (JwtUtil.TYPE_PRE_AUTH.equals(claims.get(JwtUtil.CLAIM_TYPE, String.class))) {
-                filterChain.doFilter(request, response);
-                return;
-            }
-
-            if (claims.get(JwtUtil.CLAIM_CLIENT_ID, String.class) != null) {
-                autenticarCliente(claims, request);
-            } else {
-                try {
-                    autenticarUsuario(claims, jwt, headerDeviceId, request);
-                } catch (TokenValidationException e) {
-                    log.warn("[ACCESO DENEGADO JWT] Motivo: {}", e.getMessage());
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write("{\"mensaje\":\"" + e.getMessage() + "\",\"status\":401,\"codigo\":401}");
-                    return;
-                } catch (Exception e) {
-                    log.debug("No fue posible autenticar con el JWT: {}", e.getMessage());
-                }
-            }
+        if (claims != null && SecurityContextHolder.getContext().getAuthentication() == null
+                && !procesarAutenticacion(claims, jwt, request, response)) {
+            return;
         }
         filterChain.doFilter(request, response);
+    }
+
+    private String extraerJwt(HttpServletRequest request) {
+        String authorizationHeader = request.getHeader("Authorization");
+        if (authorizationHeader != null && authorizationHeader.startsWith(BEARER_PREFIX)) {
+            return authorizationHeader.substring(BEARER_PREFIX.length());
+        }
+        return null;
+    }
+
+    private Claims decodificarClaims(String jwt) {
+        if (jwt == null) {
+            return null;
+        }
+        try {
+            return jwtDecoder.decodeClaims(jwt);
+        } catch (TokenValidationException e) {
+            log.debug("JWT rechazado: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private boolean procesarAutenticacion(Claims claims, String jwt, HttpServletRequest request,
+                                          HttpServletResponse response) throws IOException {
+        if (JwtUtil.TYPE_PRE_AUTH.equals(claims.get(JwtUtil.CLAIM_TYPE, String.class))) {
+            return true;
+        }
+        if (claims.get(JwtUtil.CLAIM_CLIENT_ID, String.class) != null) {
+            autenticarCliente(claims, request);
+            return true;
+        }
+        return intentarAutenticarUsuario(claims, jwt, request.getHeader("X-Device-Id"), request, response);
+    }
+
+    private boolean intentarAutenticarUsuario(Claims claims, String jwt, String headerDeviceId,
+                                              HttpServletRequest request, HttpServletResponse response) throws IOException {
+        try {
+            autenticarUsuario(claims, jwt, headerDeviceId, request);
+        } catch (TokenValidationException e) {
+            log.warn("[ACCESO DENEGADO JWT] Motivo: {}", e.getMessage());
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write("{\"mensaje\":\"" + e.getMessage() + "\",\"status\":401,\"codigo\":401}");
+            return false;
+        } catch (Exception e) {
+            log.debug("No fue posible autenticar con el JWT: {}", e.getMessage());
+        }
+        return true;
     }
 
     private void autenticarCliente(Claims claims, HttpServletRequest request) {
