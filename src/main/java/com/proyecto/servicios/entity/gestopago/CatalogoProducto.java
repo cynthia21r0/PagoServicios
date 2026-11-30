@@ -2,11 +2,15 @@ package com.proyecto.servicios.entity.gestopago;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Document(collection = "catalogo_productos")
 public class CatalogoProducto {
 
+    @Id
     private String id;
 
     private String servicio;
