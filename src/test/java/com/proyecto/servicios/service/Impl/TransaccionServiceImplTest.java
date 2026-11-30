@@ -13,6 +13,7 @@ import com.proyecto.servicios.model.transaccion.PagarServicioRequestDTO;
 import com.proyecto.servicios.model.transaccion.TransaccionHistorialDTO;
 import com.proyecto.servicios.model.transaccion.TransaccionResponseDTO;
 import com.proyecto.servicios.repository.transaccion.TransaccionRepository;
+import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.service.pago.AutorizacionClienteValidator;
 import com.proyecto.servicios.service.pago.GestoPagoGateway;
 import com.proyecto.servicios.service.pago.PagoLedgerService;
@@ -54,6 +55,8 @@ class TransaccionServiceImplTest {
     private GestoPagoGateway gateway;
     @Mock
     private TransaccionRepository transaccionRepository;
+    @Mock
+    private EmailService emailService;
 
     private TransaccionServiceImpl servicio;
     private PagarServicioRequestDTO request;
@@ -62,7 +65,8 @@ class TransaccionServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        servicio = new TransaccionServiceImpl(autorizacion, productoValidator, ledger, gateway, transaccionRepository);
+        servicio = new TransaccionServiceImpl(
+                autorizacion, productoValidator, ledger, gateway, transaccionRepository, emailService);
 
         request = PagarServicioRequestDTO.builder().numeroCuenta("0000000001").idProducto("582").idServicio("133")
                 .telefonoOreferencia("5512345678").passwordOPin("1234").claveIdempotencia(CLAVE).build();
@@ -110,6 +114,7 @@ class TransaccionServiceImplTest {
         orden.verify(ledger).reservar(any(), any(), anyString(), anyString(), anyString());
         orden.verify(gateway).enviar("{payload}", "UPC_83_X");
         orden.verify(ledger).confirmar(7L, ok);
+        verifyNoInteractions(emailService);
     }
 
     @Test
@@ -194,6 +199,9 @@ class TransaccionServiceImplTest {
         assertEquals("82", ex.getCodigoProveedor());
         assertFalse(ex.getMessage().contains("distribuidor"), "no se reenvia el texto interno del proveedor");
         verify(ledger).devolver(7L, EstatusTransaccion.RECHAZADA, rechazo);
+        verify(emailService).enviarCorreoTransaccionFallida(
+                eq(CORREO), eq("0000000001"), eq("Recarga 100"), any(), eq(new BigDecimal("100.00")),
+                eq(7L), eq("UPC_83_X"), eq("RECHAZADA"), anyString(), eq("82"), any());
     }
 
     @Test
@@ -206,6 +214,9 @@ class TransaccionServiceImplTest {
 
         assertThrows(ProveedorNoDisponibleException.class, () -> servicio.pagarServicio(request, CORREO));
         verify(ledger).devolver(7L, EstatusTransaccion.FALLIDA, noEnviado);
+        verify(emailService).enviarCorreoTransaccionFallida(
+                eq(CORREO), eq("0000000001"), eq("Recarga 100"), any(), eq(new BigDecimal("100.00")),
+                eq(7L), eq("UPC_83_X"), eq("FALLIDA"), anyString(), eq("NO_ENVIADO"), any());
     }
 
     @Test
