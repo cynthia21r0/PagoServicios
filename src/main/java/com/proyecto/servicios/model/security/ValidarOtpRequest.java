@@ -17,4 +17,6 @@ public class ValidarOtpRequest {
 
     @NotBlank(message = "El código OTP es obligatorio")
     private String otp;
+
+    private Boolean forzarCierreSesion;
 }

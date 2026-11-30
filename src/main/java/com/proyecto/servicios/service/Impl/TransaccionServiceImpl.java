@@ -79,9 +79,14 @@ public class TransaccionServiceImpl implements TransaccionService {
                                                           String correoAutenticado) {
         autorizacionValidator.autorizar(correoAutenticado, request.getNumeroCuenta(), null);
         int limite = request.getLimite() == null ? LIMITE_HISTORIAL_POR_DEFECTO : request.getLimite();
-        return transaccionRepository
-                .findByNumeroCuentaOrderByFechaCreacionDesc(request.getNumeroCuenta(), PageRequest.of(0, limite))
-                .stream()
+        int pagina = request.getPagina() == null ? 0 : request.getPagina();
+        PageRequest pageable = PageRequest.of(pagina, limite);
+        List<Transaccion> registros = Boolean.TRUE.equals(request.getSoloExitosas())
+                ? transaccionRepository.findByNumeroCuentaAndEstatusOrderByFechaCreacionDesc(
+                        request.getNumeroCuenta(), EstatusTransaccion.EXITOSA, pageable)
+                : transaccionRepository.findByNumeroCuentaOrderByFechaCreacionDesc(
+                        request.getNumeroCuenta(), pageable);
+        return registros.stream()
                 .map(TransaccionServiceImpl::aHistorial)
                 .toList();
     }

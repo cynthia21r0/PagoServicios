@@ -87,12 +87,16 @@ public class AuthController {
             @RequestHeader(value = HEADER_DEVICE_ID, required = false) String deviceId) {
 
         String deviceIdFinal = (deviceId != null && !deviceId.isBlank()) ? deviceId.trim() : UUID.randomUUID().toString();
-        autenticarCredenciales(authRequest);
+        String loginLimiterKey = "LOGIN:" + authRequest.getCorreo();
+        otpAttemptLimiter.verificarPermitido(loginLimiterKey);
+        autenticarCredenciales(authRequest, loginLimiterKey);
+        otpAttemptLimiter.reiniciar(loginLimiterKey);
 
         Usuario usuario = usuarioRepository.findByCorreo(authRequest.getCorreo())
                 .orElseThrow(() -> new UnauthorizedAccessException(MSG_USUARIO_NO_ENCONTRADO));
 
         boolean primerRegistro = prepararTotp(usuario);
+        boolean sesionEnOtroDispositivo = authService.tieneSesionActivaEnOtroDispositivo(usuario, deviceIdFinal);
         String otpAuthUrl = primerRegistro
                 ? GoogleAuthenticatorUtil.generarOtpAuthUrl(usuario.getCorreo(), usuario.getTotpSecret(), "GestoPago Bank")
                 : null;
@@ -108,13 +112,14 @@ public class AuthController {
                 .primerRegistro2FA(primerRegistro)
                 .telefonoEnmascarado(enmascararTelefono(usuario))
                 .correoEnmascarado(enmascararCorreo(usuario.getCorreo()))
+                .sesionActivaEnOtroDispositivo(sesionEnOtroDispositivo)
                 .build();
 
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/2fa/validar")
-    public ResponseEntity<AuthResponse> validar2FA(
+    public ResponseEntity<Object> validar2FA(
             @Valid @RequestBody ValidarOtpRequest request,
             @RequestHeader(value = HEADER_DEVICE_ID, required = false) String deviceId,
             @RequestHeader(value = HEADER_PRE_AUTH, required = false) String preAuthToken) {
@@ -127,9 +132,18 @@ public class AuthController {
         Usuario usuario = usuarioRepository.findByCorreo(request.getCorreo())
                 .orElseThrow(() -> new UnauthorizedAccessException(MSG_USUARIO_NO_ENCONTRADO));
 
+        if (authService.tieneSesionActivaEnOtroDispositivo(usuario, deviceIdFinal)
+                && !Boolean.TRUE.equals(request.getForzarCierreSesion())) {
+            return ResponseEntity.status(409).body(Map.of(
+                    KEY_MENSAJE, "Ya existe una sesión activa en otro dispositivo. Confirma si deseas cerrarla para continuar aquí.",
+                    KEY_STATUS, 409,
+                    "codigo", 409,
+                    "errores", Map.of("codigo", "SESION_ACTIVA")
+            ));
+        }
+
         boolean esValidoOtp = authService.validarOtp(usuario, request.getOtp());
-        boolean esValidoTotp = usuario.getTotpSecret() != null &&
-                GoogleAuthenticatorUtil.validarCodigo(usuario.getTotpSecret(), request.getOtp());
+        boolean esValidoTotp = !esValidoOtp && authService.validarTotpSinReutilizar(usuario, request.getOtp());
 
         if (!esValidoOtp && !esValidoTotp) {
             otpAttemptLimiter.registrarFallo(request.getCorreo());
@@ -154,6 +168,18 @@ public class AuthController {
                 .build();
 
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, Object>> cerrarSesion(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new UnauthorizedAccessException(MSG_SESION_NO_AUTENTICADA);
+        }
+        authService.cerrarSesion(authentication.getName());
+        return ResponseEntity.ok(Map.of(
+                KEY_MENSAJE, "Sesión cerrada correctamente",
+                KEY_STATUS, 200
+        ));
     }
 
     @PostMapping("/2fa/reenviar-otp")
@@ -354,7 +380,7 @@ public class AuthController {
         ));
     }
 
-    private void autenticarCredenciales(AuthRequest authRequest) {
+    private void autenticarCredenciales(AuthRequest authRequest, String loginLimiterKey) {
         try {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(authRequest.getCorreo(), authRequest.getPassword())
@@ -362,6 +388,7 @@ public class AuthController {
         } catch (DisabledException e) {
             throw new UnauthorizedAccessException("El usuario está inactivo.");
         } catch (AuthenticationException e) {
+            otpAttemptLimiter.registrarFallo(loginLimiterKey);
             throw new UnauthorizedAccessException("Credenciales inválidas");
         }
     }

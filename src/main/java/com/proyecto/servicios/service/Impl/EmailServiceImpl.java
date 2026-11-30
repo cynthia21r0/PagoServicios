@@ -38,16 +38,16 @@ public class EmailServiceImpl implements EmailService {
     @Async
     @Override
     public void enviarCodigoOtp(String destinatario, String codigoOtp) {
-        String asunto = "GestoPago Bank - Código de Seguridad 2FA";
+        String asunto = "GestoPago Banco Digital - Código de Seguridad 2FA";
         String contenidoPlano =
                 "Estimado cliente,\n\n" +
-                "Su código de verificación para acceso seguro a GestoPago Bank es:\n\n" +
+                "Su código de verificación para acceso seguro a GestoPago Banco Digital es:\n\n" +
                 "   >>>  " + codigoOtp + "  <<<\n\n" +
                 "Este código tiene una vigencia de 3 minutos y es de un solo uso.\n" +
                 "Por motivos de seguridad, nunca comparta este código con nadie.\n\n" +
                 "Atentamente,\n" +
                 "Equipo de Seguridad Transaccional\n" +
-                "GestoPago Bank";
+                "GestoPago Banco Digital";
 
         String contenidoHtml = construirHtmlOtp(codigoOtp);
 
@@ -64,54 +64,70 @@ public class EmailServiceImpl implements EmailService {
         enviarConSmtp(destinatario, asunto, contenidoPlano, contenidoHtml);
     }
 
-    private String construirHtmlOtp(String codigoOtp) {
+        private String construirHtmlOtp(String codigoOtp) {
         String plantilla = """
             <!DOCTYPE html>
             <html lang="es">
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
-              <title>Codigo de Verificacion - GestoPago Bank</title>
-              <style>
-                body { margin: 0; padding: 0; background-color: #0B0F19; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #F8FAFC; }
-                .wrapper { width: 100%; table-layout: fixed; background-color: #0B0F19; padding: 40px 0; }
-                .container { max-width: 520px; margin: 0 auto; background: #0F172A; border-radius: 20px; border: 1px solid rgba(56, 189, 248, 0.2); overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.6); }
-                .header { padding: 32px 32px 20px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.06); }
-                .logo-title { font-size: 20px; font-weight: 800; letter-spacing: 1.5px; color: #38BDF8; margin: 0; text-transform: uppercase; }
-                .subtitle { font-size: 11px; color: #94A3B8; margin-top: 4px; letter-spacing: 0.5px; text-transform: uppercase; }
-                .content { padding: 36px 32px; text-align: center; }
-                .heading { font-size: 18px; font-weight: 700; color: #FFFFFF; margin: 0 0 12px; }
-                .paragraph { font-size: 13.5px; line-height: 1.6; color: #94A3B8; margin: 0 0 28px; }
-                .otp-box { background: rgba(56, 189, 248, 0.08); border: 2px dashed #0284C7; border-radius: 14px; padding: 18px 24px; margin: 0 auto 28px; display: inline-block; }
-                .otp-code { font-family: 'SF Mono', Consolas, Monaco, monospace; font-size: 36px; font-weight: 800; letter-spacing: 12px; color: #38BDF8; margin-left: 12px; }
-                .warning-box { background: rgba(245, 158, 11, 0.1); border-left: 3px solid #F59E0B; padding: 12px 16px; border-radius: 8px; text-align: left; margin-bottom: 24px; }
-                .warning-text { font-size: 12px; color: #FCD34D; margin: 0; line-height: 1.5; }
-                .footer { padding: 24px 32px; background-color: #0A0E1A; text-align: center; border-top: 1px solid rgba(255,255,255,0.04); }
-                .footer-text { font-size: 11px; color: #64748B; margin: 0; line-height: 1.6; }
-              </style>
+              <title>Código de Verificación - GestoPago Banco Digital</title>
             </head>
-            <body>
-              <div class="wrapper">
-                <div class="container">
-                  <div class="header">
-                    <h1 class="logo-title">GESTOPAGO BANK</h1>
-                    <div class="subtitle">Portal Transaccional Corporativo - Cifrado AES-256</div>
-                  </div>
-                  <div class="content">
-                    <h2 class="heading">Codigo de Seguridad 2FA</h2>
-                    <p class="paragraph">Utiliza el siguiente codigo unico de verificacion para autenticar tu acceso al portal bancario:</p>
-                    <div class="otp-box">
-                      <div class="otp-code">{{CODIGO_OTP}}</div>
-                    </div>
-                    <div class="warning-box">
-                      <p class="warning-text"><strong>Seguridad Bancaria:</strong> Este codigo expira en <strong>3 minutos</strong> y es de un solo uso. Nuestro personal jamas te solicitara este codigo por telefono o mensaje.</p>
-                    </div>
-                  </div>
-                  <div class="footer">
-                    <p class="footer-text">Este es un mensaje automatico de seguridad. Si no intentaste iniciar sesion, cambia tu contrasena de inmediato.<br>&copy; 2026 GestoPago Bank Inc. Todos los derechos reservados.</p>
-                  </div>
-                </div>
-              </div>
+            <body style="margin:0; padding:0; background-color:#F3F0FA; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1F2937;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3F0FA; padding:40px 0;">
+                <tr>
+                  <td align="center">
+                    <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="max-width:520px; width:100%; background-color:#FFFFFF; border-radius:12px; border:1px solid #DDD6FE; overflow:hidden;">
+
+                      <!-- Encabezado -->
+                      <tr>
+                        <td align="center" style="background-color:#5B21B6; padding:32px 32px 24px;">
+                          <h1 style="margin:0; font-size:20px; font-weight:700; letter-spacing:2px; color:#FFFFFF; text-transform:uppercase;">GestoPago Banco Digital</h1>
+                          <div style="margin-top:6px; font-size:11px; letter-spacing:1px; color:#DDD6FE; text-transform:uppercase;">Portal Transaccional Corporativo</div>
+                        </td>
+                      </tr>
+                      <tr><td style="height:4px; background-color:#A78BFA; font-size:0; line-height:0;">&nbsp;</td></tr>
+
+                      <!-- Contenido -->
+                      <tr>
+                        <td align="center" style="padding:36px 32px 12px;">
+                          <h2 style="margin:0 0 12px; font-size:18px; font-weight:700; color:#4C1D95;">Código de Seguridad 2FA</h2>
+                          <p style="margin:0 0 28px; font-size:14px; line-height:1.6; color:#4B5563;">Estimado cliente, utilice el siguiente código único de verificación para autenticar su acceso al portal:</p>
+
+                          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 28px;">
+                            <tr>
+                              <td align="center" style="background-color:#F5F3FF; border:2px solid #7C3AED; border-radius:10px; padding:18px 28px;">
+                                <span style="font-family:'SF Mono', Consolas, Monaco, monospace; font-size:34px; font-weight:700; letter-spacing:10px; color:#5B21B6; padding-left:10px;">{{CODIGO_OTP}}</span>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+
+                      <!-- Aviso -->
+                      <tr>
+                        <td style="padding:0 32px 32px;">
+                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                            <tr>
+                              <td style="background-color:#FAF5FF; border-left:4px solid #7C3AED; border-radius:6px; padding:14px 16px;">
+                                <p style="margin:0; font-size:12.5px; line-height:1.6; color:#4C1D95;"><strong>Seguridad bancaria:</strong> este código expira en <strong>3 minutos</strong> y es de un solo uso. Nuestro personal jamás le solicitará este código por teléfono o mensaje.</p>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+
+                      <!-- Pie -->
+                      <tr>
+                        <td align="center" style="background-color:#F5F3FF; border-top:1px solid #DDD6FE; padding:22px 32px;">
+                          <p style="margin:0; font-size:11px; line-height:1.6; color:#6B7280;">Este es un mensaje automático de seguridad. Si no intentó iniciar sesión, cambie su contraseña de inmediato.<br>&copy; 2026 GestoPago Banco Digital Inc. Todos los derechos reservados.</p>
+                        </td>
+                      </tr>
+
+                    </table>
+                  </td>
+                </tr>
+              </table>
             </body>
             </html>
             """;
@@ -126,7 +142,7 @@ public class EmailServiceImpl implements EmailService {
 
             String sender = (remitente != null && remitente.contains("@") && !remitente.endsWith("@gmail.com"))
                     ? remitente
-                    : "GestoPago Bank <onboarding@resend.dev>";
+                    : "GestoPago Banco Digital <onboarding@resend.dev>";
 
             Map<String, Object> body = new HashMap<>();
             body.put("from", sender);
@@ -158,7 +174,7 @@ public class EmailServiceImpl implements EmailService {
             String senderEmail = remitente.trim();
 
             Map<String, Object> body = new HashMap<>();
-            body.put("sender", Map.of("name", "GestoPago Bank", "email", senderEmail));
+            body.put("sender", Map.of("name", "GestoPago Banco Digital", "email", senderEmail));
             body.put("to", List.of(Map.of("email", destinatario)));
             body.put("subject", asunto);
             body.put("textContent", contenidoPlano);
@@ -184,7 +200,7 @@ public class EmailServiceImpl implements EmailService {
                     new org.springframework.mail.javamail.MimeMessageHelper(mimeMessage, true, "UTF-8");
 
             if (remitente != null && !remitente.trim().isEmpty()) {
-                helper.setFrom(remitente, "GestoPago Bank");
+                helper.setFrom(remitente, "GestoPago Banco Digital");
             }
             helper.setTo(destinatario);
             helper.setSubject(asunto);

@@ -36,4 +36,7 @@ public interface TransaccionRepository extends JpaRepository<Transaccion, Long> 
             Collection<EstatusTransaccion> estatus, LocalDateTime limite, int maxIntentos);
 
     List<Transaccion> findByNumeroCuentaOrderByFechaCreacionDesc(String numeroCuenta, Pageable pageable);
+
+    List<Transaccion> findByNumeroCuentaAndEstatusOrderByFechaCreacionDesc(
+            String numeroCuenta, EstatusTransaccion estatus, Pageable pageable);
 }
