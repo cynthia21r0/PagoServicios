@@ -119,9 +119,17 @@ public class GlobalExceptionHandler extends com.proyecto.servicios.controller.Va
 
     @ExceptionHandler(ProveedorRechazoException.class)
     public ResponseEntity<GenericResponse<Void>> handleProveedorRechazo(ProveedorRechazoException ex) {
-        log.warn("Operacion rechazada por el proveedor. Codigo={}", ex.getCodigoProveedor());
+        log.warn("Operacion rechazada por el proveedor. Codigo={}, Mensaje={}",
+                ex.getCodigoProveedor(), ex.getMessage());
+        Map<String, String> errores = new HashMap<>();
+        if (ex.getCodigoProveedor() != null && !ex.getCodigoProveedor().isBlank()) {
+            errores.put("codigoProveedor", ex.getCodigoProveedor());
+        }
+        if (ex.getMensajeProveedor() != null && !ex.getMensajeProveedor().isBlank()) {
+            errores.put("mensajeProveedor", ex.getMensajeProveedor());
+        }
         return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(),
-                Map.of("codigoProveedor", ex.getCodigoProveedor()));
+                errores.isEmpty() ? null : errores);
     }
 
     @ExceptionHandler(ProveedorNoDisponibleException.class)
@@ -159,12 +167,6 @@ public class GlobalExceptionHandler extends com.proyecto.servicios.controller.Va
     public ResponseEntity<GenericResponse<Void>> handleUnauthorizedAccess(UnauthorizedAccessException ex) {
         log.warn("Acceso denegado: {}", ex.getMessage());
         return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
-    }
-
-    @ExceptionHandler(GestoPagoCatProductException.class)
-    public ResponseEntity<GenericResponse<Void>> handleGestoPagoCatProduct(GestoPagoCatProductException ex) {
-        log.error("Error al obtener catálogo de GestoPago: {}", ex.getMessage(), ex);
-        return buildResponse(HttpStatus.BAD_GATEWAY, ex.getMessage());
     }
 
     @ExceptionHandler(UsuarioNoEncontradoException.class)

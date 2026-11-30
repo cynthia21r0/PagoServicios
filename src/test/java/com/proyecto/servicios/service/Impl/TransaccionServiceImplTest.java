@@ -14,6 +14,7 @@ import com.proyecto.servicios.model.transaccion.TransaccionHistorialDTO;
 import com.proyecto.servicios.model.transaccion.TransaccionResponseDTO;
 import com.proyecto.servicios.repository.transaccion.TransaccionRepository;
 import com.proyecto.servicios.service.EmailService;
+import com.proyecto.servicios.service.EmailService.DetalleCorreoTransaccion;
 import com.proyecto.servicios.service.pago.AutorizacionClienteValidator;
 import com.proyecto.servicios.service.pago.GestoPagoGateway;
 import com.proyecto.servicios.service.pago.PagoLedgerService;
@@ -71,8 +72,11 @@ class TransaccionServiceImplTest {
         request = PagarServicioRequestDTO.builder().numeroCuenta("0000000001").idProducto("582").idServicio("133")
                 .telefonoOreferencia("5512345678").passwordOPin("1234").claveIdempotencia(CLAVE).build();
         CatalogoProducto p = new CatalogoProducto();
+        p.setServicio("Telcel");
+        p.setNombreProducto("Recarga 100");
         p.setIdProducto("582");
         p.setIdServicio("133");
+        p.setLegend("Para dudas marca *264 presentando tu folio UPC.");
         plan = new PagoPlan(p, new BigDecimal("100.00"), "5512345678", null, false);
         tx = Transaccion.builder().id(7L).numeroCuenta("0000000001").upc("UPC_83_X").claveIdempotencia(CLAVE)
                 .monto(new BigDecimal("100.00")).saldoAnterior(new BigDecimal("500.00")).saldoNuevo(new BigDecimal("400.00"))
@@ -114,7 +118,15 @@ class TransaccionServiceImplTest {
         orden.verify(ledger).reservar(any(), any(), anyString(), anyString(), anyString());
         orden.verify(gateway).enviar("{payload}", "UPC_83_X");
         orden.verify(ledger).confirmar(7L, ok);
-        verifyNoInteractions(emailService);
+        verify(emailService).enviarCorreoTransaccion(argThat((DetalleCorreoTransaccion d) ->
+                CORREO.equals(d.destinatario())
+                        && d.exitosa()
+                        && "OPERACIÓN EXITOSA".equals(d.estado())
+                        && "01".equals(d.codigoRespuesta())
+                        && "456".equals(d.numAutorizacion())
+                        && "Telcel".equals(d.servicio())
+                        && "Para dudas marca *264 presentando tu folio UPC.".equals(d.leyendaAclaraciones())
+        ));
     }
 
     @Test
@@ -158,13 +170,15 @@ class TransaccionServiceImplTest {
     }
 
     @Test
-    @DisplayName("Repeticion de una operacion rechazada: mismo rechazo, sin nuevo cargo")
+    @DisplayName("Repeticion de una operacion rechazada: mismo rechazo con mensaje exacto, sin nuevo cargo")
     void repeticionRechazada() {
         tx.setEstatus(EstatusTransaccion.RECHAZADA);
-        tx.setCodigoRespuesta("82");
+        tx.setCodigoRespuesta("-1");
+        tx.setMensajeRespuesta("Transacción no válida");
         flujoHastaReserva(false);
         ProveedorRechazoException ex = assertThrows(ProveedorRechazoException.class, () -> servicio.pagarServicio(request, CORREO));
-        assertEquals("82", ex.getCodigoProveedor());
+        assertEquals("-1", ex.getCodigoProveedor());
+        assertEquals("Transacción no válida", ex.getMessage());
         verify(gateway, never()).enviar(any(), any());
     }
 
@@ -187,21 +201,32 @@ class TransaccionServiceImplTest {
     }
 
     @Test
-    @DisplayName("Rechazo del proveedor: devuelve el saldo (RECHAZADA) y responde 422 con el codigo")
+    @DisplayName("Rechazo del proveedor: devuelve el saldo (RECHAZADA), propaga mensaje exacto de la API y envia correo detallado")
     void rechazo() {
         flujoHastaReserva(true);
-        ResultadoProveedor rechazo = ResultadoProveedor.rechazo("82", "Saldo insuficiente del distribuidor", null, null);
+        ResultadoProveedor rechazo = ResultadoProveedor.rechazo("-1", "Transacción no válida", null, null);
         when(gateway.enviar("{payload}", "UPC_83_X")).thenReturn(rechazo);
         when(ledger.devolver(7L, EstatusTransaccion.RECHAZADA, rechazo)).thenReturn(con(EstatusTransaccion.RECHAZADA));
 
         ProveedorRechazoException ex = assertThrows(ProveedorRechazoException.class, () -> servicio.pagarServicio(request, CORREO));
 
-        assertEquals("82", ex.getCodigoProveedor());
-        assertFalse(ex.getMessage().contains("distribuidor"), "no se reenvia el texto interno del proveedor");
+        assertEquals("-1", ex.getCodigoProveedor());
+        assertEquals("Transacción no válida", ex.getMessage());
         verify(ledger).devolver(7L, EstatusTransaccion.RECHAZADA, rechazo);
-        verify(emailService).enviarCorreoTransaccionFallida(
-                eq(CORREO), eq("0000000001"), eq("Recarga 100"), any(), eq(new BigDecimal("100.00")),
-                eq(7L), eq("UPC_83_X"), eq("RECHAZADA"), anyString(), eq("82"), any());
+        verify(emailService).enviarCorreoTransaccion(argThat((DetalleCorreoTransaccion d) ->
+                CORREO.equals(d.destinatario())
+                        && !d.exitosa()
+                        && "OPERACIÓN RECHAZADA".equals(d.estado())
+                        && "Transacción no válida".equals(d.mensaje())
+                        && "-1".equals(d.codigoRespuesta())
+                        && "Telcel".equals(d.servicio())
+                        && "Recarga 100".equals(d.producto())
+                        && "0000000001".equals(d.cuentaOrigen())
+                        && new BigDecimal("100.00").compareTo(d.monto()) == 0
+                        && new BigDecimal("400.00").compareTo(d.saldoEnCuenta()) == 0
+                        && "UPC_83_X".equals(d.upc())
+                        && "Para dudas marca *264 presentando tu folio UPC.".equals(d.leyendaAclaraciones())
+        ));
     }
 
     @Test
@@ -214,9 +239,12 @@ class TransaccionServiceImplTest {
 
         assertThrows(ProveedorNoDisponibleException.class, () -> servicio.pagarServicio(request, CORREO));
         verify(ledger).devolver(7L, EstatusTransaccion.FALLIDA, noEnviado);
-        verify(emailService).enviarCorreoTransaccionFallida(
-                eq(CORREO), eq("0000000001"), eq("Recarga 100"), any(), eq(new BigDecimal("100.00")),
-                eq(7L), eq("UPC_83_X"), eq("FALLIDA"), anyString(), eq("NO_ENVIADO"), any());
+        verify(emailService).enviarCorreoTransaccion(argThat((DetalleCorreoTransaccion d) ->
+                CORREO.equals(d.destinatario())
+                        && !d.exitosa()
+                        && "OPERACIÓN FALLIDA".equals(d.estado())
+                        && "NO_ENVIADO".equals(d.codigoRespuesta())
+        ));
     }
 
     @Test

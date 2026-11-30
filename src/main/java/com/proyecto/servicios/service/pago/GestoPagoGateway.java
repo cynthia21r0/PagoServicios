@@ -57,9 +57,9 @@ public class GestoPagoGateway {
     }
 
     public String generarUpc() {
-        long timestampParte = System.currentTimeMillis() % 1000000000L;
+        long timestampParte = System.currentTimeMillis() % 10_000_000L;
         int randomTres = ThreadLocalRandom.current().nextInt(100, 1000);
-        return String.format("%09d%03d", timestampParte, randomTres);
+        return String.format("%07d%03d", timestampParte, randomTres);
     }
 
     public String construirPayload(PagoPlan plan, String upc) {
@@ -115,7 +115,12 @@ public class GestoPagoGateway {
 
     private ResultadoProveedor clasificarFalloFeign(FeignException e, String upc) {
         int status = e.status();
+        String cuerpoError = extraerCuerpoError(e);
         if (status >= 400 && status < 500) {
+            ResultadoProveedor rechazoXml = intentarInterpretarRechazoXml(cuerpoError, upc);
+            if (rechazoXml != null) {
+                return rechazoXml;
+            }
             log.error("sendTx rechazado por HTTP {}, upc={}", status, upc);
             return ResultadoProveedor.noEnviado("HTTP_" + status);
         }
@@ -129,6 +134,34 @@ public class GestoPagoGateway {
         }
         log.error("sendTx sin respuesta (timeout o corte), upc={}: resultado incierto", upc);
         return ResultadoProveedor.incierto("TIMEOUT", "Sin respuesta del proveedor");
+    }
+
+    private static String extraerCuerpoError(FeignException e) {
+        try {
+            return e.contentUTF8();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private ResultadoProveedor intentarInterpretarRechazoXml(String body, String upc) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            GestoPagoTxResponse parsed = deserializarXml(body);
+            String codigo = parsed.getMensaje() != null && parsed.getMensaje().getCodigo() != null
+                    ? parsed.getMensaje().getCodigo().trim() : null;
+            String texto = parsed.getMensaje() != null && parsed.getMensaje().getTexto() != null
+                    ? parsed.getMensaje().getTexto().trim() : null;
+            if (codigo != null && !codigo.isEmpty()) {
+                log.warn("sendTx rechazado con cuerpo XML, codigo={}, texto={}, upc={}", codigo, texto, upc);
+                return ResultadoProveedor.rechazo(codigo, texto, parsed.getIdTx(), parsed.getNumAutorizacion());
+            }
+        } catch (Exception ignored) {
+            // No era un XML de GestoPago; continuar con la clasificacion HTTP estandar
+        }
+        return null;
     }
 
     private static boolean nuncaLlegoAlProveedor(Throwable error) {
@@ -166,7 +199,8 @@ public class GestoPagoGateway {
 
         String codigo = parsed.getMensaje() != null && parsed.getMensaje().getCodigo() != null
                 ? parsed.getMensaje().getCodigo().trim() : null;
-        String texto = parsed.getMensaje() != null ? parsed.getMensaje().getTexto() : null;
+        String texto = parsed.getMensaje() != null && parsed.getMensaje().getTexto() != null
+                ? parsed.getMensaje().getTexto().trim() : null;
         if (codigo == null || codigo.isEmpty()) {
             log.error("sendTx devolvio una respuesta sin codigo, upc={}: resultado incierto", upc);
             return ResultadoProveedor.incierto("SIN_CODIGO", "La respuesta no trae codigo de operacion");
@@ -175,7 +209,7 @@ public class GestoPagoGateway {
             return ResultadoProveedor.exito(codigo, texto, parsed.getIdTx(), parsed.getNumAutorizacion());
         }
         if (properties.getCodigosPendientes().contains(codigo)) {
-            log.warn("sendTx devolvio codigo en proceso {}, upc={}", codigo, upc);
+            log.warn("sendTx devolvio codigo en proceso {}, texto={}, upc={}", codigo, texto, upc);
             return ResultadoProveedor.incierto(codigo, texto);
         }
         if (properties.isMockSandbox()) {
@@ -184,7 +218,7 @@ public class GestoPagoGateway {
             String mockAuth = parsed.getNumAutorizacion() != null ? parsed.getNumAutorizacion() : "AUTH-" + (System.currentTimeMillis() % 100000);
             return ResultadoProveedor.exito(CODIGO_EXITO, "Aprobada (Simulacion Sandbox)", mockIdTx, mockAuth);
         }
-        log.warn("sendTx rechazado por el proveedor, codigo={}, upc={}", codigo, upc);
+        log.warn("sendTx rechazado por el proveedor, codigo={}, texto={}, upc={}", codigo, texto, upc);
         return ResultadoProveedor.rechazo(codigo, texto, parsed.getIdTx(), parsed.getNumAutorizacion());
     }
 

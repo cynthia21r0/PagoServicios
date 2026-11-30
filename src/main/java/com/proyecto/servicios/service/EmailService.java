@@ -4,18 +4,28 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public interface EmailService {
+
     void enviarCodigoOtp(String destinatario, String codigoOtp);
 
-    void enviarCorreoTransaccionFallida(
+    void enviarCorreoTransaccion(DetalleCorreoTransaccion detalle);
+
+    record DetalleCorreoTransaccion(
             String destinatario,
-            String numeroCuenta,
+            boolean exitosa,
+            String estado,
+            String mensaje,
+            String servicio,
             String producto,
-            String referencia,
+            String destinoReferencia,
+            String cuentaOrigen,
+            LocalDateTime fecha,
+            String codigoRespuesta,
             BigDecimal monto,
-            Long folio,
+            BigDecimal saldoEnCuenta,
             String upc,
-            String estatus,
-            String motivo,
-            String codigoProveedor,
-            LocalDateTime fecha);
+            Long folio,
+            String numAutorizacion,
+            String leyendaAclaraciones
+    ) {
+    }
 }

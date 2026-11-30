@@ -7,7 +7,7 @@ import com.proyecto.servicios.exception.OperacionNoProcesableException;
 import com.proyecto.servicios.exception.ReglaNegocioException;
 import com.proyecto.servicios.exception.ResourceNotFoundException;
 import com.proyecto.servicios.model.transaccion.PagarServicioRequestDTO;
-import com.proyecto.servicios.repository.gestopago.CatalogoProductoRepository;
+import com.proyecto.servicios.service.CatalogoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
 class ProductoPagoValidatorTest {
 
     @Mock
-    private CatalogoProductoRepository catalogoRepository;
+    private CatalogoService catalogoService;
 
     private ProductoPagoValidator validator;
     private CatalogoProducto producto;
@@ -36,7 +36,7 @@ class ProductoPagoValidatorTest {
         GestoPagoTxProperties props = new GestoPagoTxProperties();
         props.setMontoMinimo(new BigDecimal("10.00"));
         props.setMontoMaximo(new BigDecimal("5000.00"));
-        validator = new ProductoPagoValidator(catalogoRepository, props);
+        validator = new ProductoPagoValidator(catalogoService, props);
 
         producto = new CatalogoProducto();
         producto.setIdProducto("582");
@@ -54,13 +54,13 @@ class ProductoPagoValidatorTest {
     }
 
     private void catalogo() {
-        when(catalogoRepository.findByIdProductoAndIdServicio("582", "133")).thenReturn(Optional.of(producto));
+        when(catalogoService.buscarPorProductoYServicio("582", "133")).thenReturn(Optional.of(producto));
     }
 
     @Test
     @DisplayName("Producto inexistente en catalogo -> ResourceNotFoundException")
     void productoInexistente() {
-        when(catalogoRepository.findByIdProductoAndIdServicio("582", "133")).thenReturn(Optional.empty());
+        when(catalogoService.buscarPorProductoYServicio("582", "133")).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> validator.validar(request(null, "5512345678")));
     }
 

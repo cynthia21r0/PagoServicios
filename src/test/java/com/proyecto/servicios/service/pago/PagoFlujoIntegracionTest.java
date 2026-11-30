@@ -22,7 +22,7 @@ import com.proyecto.servicios.model.transaccion.TransaccionResponseDTO;
 import com.proyecto.servicios.repository.onboarding.CuentaRepository;
 import com.proyecto.servicios.repository.onboarding.UsuarioRepository;
 import com.proyecto.servicios.repository.transaccion.TransaccionRepository;
-import com.proyecto.servicios.repository.gestopago.CatalogoProductoRepository;
+import com.proyecto.servicios.service.CatalogoService;
 import com.proyecto.servicios.service.Impl.TransaccionServiceImpl;
 import com.proyecto.servicios.util.GestoPagoCryptoUtil;
 import feign.Request;
@@ -111,8 +111,8 @@ class PagoFlujoIntegracionTest {
         fijo.setTipoFront("1");
         fijo.setIdCatTipoServicio("1");
         fijo.setPrecio("100.0");
-        CatalogoProductoRepository catalogo = mock(CatalogoProductoRepository.class);
-        when(catalogo.findByIdProductoAndIdServicio("582", "133")).thenReturn(Optional.of(fijo));
+        CatalogoService catalogo = mock(CatalogoService.class);
+        when(catalogo.buscarPorProductoYServicio("582", "133")).thenReturn(Optional.of(fijo));
 
         GestoPagoTxProperties props = new GestoPagoTxProperties();
         props.setUnidad("083");

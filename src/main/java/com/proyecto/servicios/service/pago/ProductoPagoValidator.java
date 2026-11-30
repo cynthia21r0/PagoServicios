@@ -7,7 +7,7 @@ import com.proyecto.servicios.exception.OperacionNoProcesableException;
 import com.proyecto.servicios.exception.ReglaNegocioException;
 import com.proyecto.servicios.exception.ResourceNotFoundException;
 import com.proyecto.servicios.model.transaccion.PagarServicioRequestDTO;
-import com.proyecto.servicios.repository.gestopago.CatalogoProductoRepository;
+import com.proyecto.servicios.service.CatalogoService;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -18,18 +18,18 @@ public class ProductoPagoValidator {
     private static final String TIPO_FRONT_PRECIO_FIJO = "1";
     private static final String TIPO_FRONT_MONTO_ABIERTO = "2";
 
-    private final CatalogoProductoRepository catalogoProductoRepository;
+    private final CatalogoService catalogoService;
     private final GestoPagoTxProperties properties;
 
-    public ProductoPagoValidator(CatalogoProductoRepository catalogoProductoRepository,
+    public ProductoPagoValidator(CatalogoService catalogoService,
                                  GestoPagoTxProperties properties) {
-        this.catalogoProductoRepository = catalogoProductoRepository;
+        this.catalogoService = catalogoService;
         this.properties = properties;
     }
 
     public PagoPlan validar(PagarServicioRequestDTO request) {
-        CatalogoProducto producto = catalogoProductoRepository
-                .findByIdProductoAndIdServicio(request.getIdProducto(), request.getIdServicio())
+        CatalogoProducto producto = catalogoService
+                .buscarPorProductoYServicio(request.getIdProducto(), request.getIdServicio())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "El producto o servicio solicitado no existe en el catalogo"));
 

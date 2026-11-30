@@ -1,13 +1,15 @@
 package com.proyecto.servicios.service;
 
 import com.proyecto.servicios.entity.gestopago.CatalogoProducto;
-import com.proyecto.servicios.model.gestopago.catproduct.GestoPagoCatProductResponse;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface CatalogoService {
 
-    void reemplazarCatalogo(GestoPagoCatProductResponse response);
-
     List<CatalogoProducto> obtenerCatalogo();
+
+    Optional<CatalogoProducto> buscarPorProductoYServicio(String idProducto, String idServicio);
+
+    Optional<CatalogoProducto> buscarPorIdServicio(String idServicio);
 }

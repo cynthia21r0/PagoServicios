@@ -213,11 +213,14 @@ class TransaccionControllerTest {
     }
 
     @Test
-    @DisplayName("Rechazo del proveedor -> 422 con solo el codigo")
+    @DisplayName("Rechazo del proveedor -> 422 con el mensaje y codigo exactos de la API")
     void rechazoProveedor() throws Exception {
-        when(transaccionService.pagarServicio(any(), any())).thenThrow(new ProveedorRechazoException("82"));
+        when(transaccionService.pagarServicio(any(), any()))
+                .thenThrow(new ProveedorRechazoException("-1", "Transacción no válida"));
         mockMvc.perform(pagar(valida())).andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.errores.codigoProveedor").value("82"));
+                .andExpect(jsonPath("$.mensaje").value("Transacción no válida"))
+                .andExpect(jsonPath("$.errores.codigoProveedor").value("-1"))
+                .andExpect(jsonPath("$.errores.mensajeProveedor").value("Transacción no válida"));
     }
 
     @Test
