@@ -6,6 +6,7 @@ COPY build.gradle .
 COPY settings.gradle .
 COPY src src
 
+RUN test -f src/main/resources/application.properties || cp src/main/resources/application.properties.example src/main/resources/application.properties
 RUN chmod +x ./gradlew
 RUN ./gradlew bootJar -x test && rm -f build/libs/*-plain.jar
 

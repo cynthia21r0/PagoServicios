@@ -59,26 +59,35 @@ public class RegistroRapidoRequest {
     private java.math.BigDecimal ingresoMensual;
 
     @NotBlank(message = "La calle es obligatoria")
-    @Size(min = 2, max = 100, message = "La calle debe tener entre 2 y 100 caracteres")
+    @Size(min = 2, max = 50, message = "La calle debe tener entre 2 y 50 caracteres")
     private String calle;
 
     @NotBlank(message = "El número exterior es obligatorio")
-    @Size(max = 20, message = "El número exterior no puede exceder 20 caracteres")
+    @Size(max = 10, message = "El número exterior no puede exceder 10 caracteres")
     private String numeroExterior;
 
-    @Size(max = 20, message = "El número interior no puede exceder 20 caracteres")
+    @Size(max = 10, message = "El número interior no puede exceder 10 caracteres")
     private String numeroInterior;
 
     @NotBlank(message = "La colonia es obligatoria")
-    @Size(min = 2, max = 100, message = "La colonia debe tener entre 2 y 100 caracteres")
+    @Size(min = 2, max = 50, message = "La colonia debe tener entre 2 y 50 caracteres")
     private String colonia;
 
+    @Size(max = 50, message = "La localidad no puede exceder 50 caracteres")
+    private String localidad;
+
     @NotBlank(message = "El municipio o alcaldía es obligatorio")
-    @Size(min = 2, max = 100, message = "El municipio debe tener entre 2 y 100 caracteres")
+    @Size(min = 2, max = 50, message = "El municipio debe tener entre 2 y 50 caracteres")
     private String municipio;
+
+    @Size(max = 50, message = "La ciudad no puede exceder 50 caracteres")
+    private String ciudad;
 
     @NotBlank(message = "El estado es obligatorio")
     private String estado;
+
+    @Size(max = 50, message = "El país no puede exceder 50 caracteres")
+    private String pais;
 
     @NotNull(message = "El código postal es obligatorio")
     @Min(value = 1000, message = "El código postal debe ser válido")

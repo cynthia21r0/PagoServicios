@@ -1,7 +1,6 @@
 package com.proyecto.servicios.entity.onboarding;
 
 import com.proyecto.servicios.entity.onboarding.catalogos.EstadoCivil;
-import com.proyecto.servicios.entity.onboarding.catalogos.Nacionalidad;
 import com.proyecto.servicios.entity.onboarding.catalogos.Sexo;
 import com.proyecto.servicios.entity.onboarding.catalogos.TipoBaja;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -17,9 +16,6 @@ import org.hibernate.annotations.CreationTimestamp;
 
 @Entity
 @Table(name = "clientes", indexes = {
-        @Index(name = "idx_cliente_curp", columnList = "curp"),
-        @Index(name = "idx_cliente_rfc", columnList = "rfc"),
-        @Index(name = "idx_cliente_correo", columnList = "correo_electronico"),
         @Index(name = "idx_cliente_nombre", columnList = "nombre"),
         @Index(name = "idx_cliente_apaterno", columnList = "apellido_paterno"),
         @Index(name = "idx_cliente_amaterno", columnList = "apellido_materno")
@@ -34,16 +30,16 @@ public class Cliente {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 30)
     private String nombre;
 
-    @Column(name = "segundo_nombre", length = 50)
+    @Column(name = "segundo_nombre", length = 30)
     private String segundoNombre;
 
-    @Column(name = "apellido_paterno", nullable = false, length = 50)
+    @Column(name = "apellido_paterno", nullable = false, length = 30)
     private String apellidoPaterno;
 
-    @Column(name = "apellido_materno", nullable = false, length = 50)
+    @Column(name = "apellido_materno", nullable = false, length = 30)
     private String apellidoMaterno;
 
     @Column(name = "fecha_nacimiento", nullable = false)
@@ -52,7 +48,7 @@ public class Cliente {
     @Column(nullable = false, unique = true, length = 18, columnDefinition = "CHAR(18)")
     private String curp;
 
-    @Column(nullable = false, unique = true, columnDefinition = "TEXT")
+    @Column(nullable = false, unique = true, length = 13)
     private String rfc;
 
     @Enumerated(EnumType.STRING)
@@ -60,33 +56,17 @@ public class Cliente {
     private Sexo sexo;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 50)
-    private Nacionalidad nacionalidad;
-
-    @Enumerated(EnumType.STRING)
     @Column(name = "estado_civil", nullable = false, length = 20)
     private EstadoCivil estadoCivil;
 
-    @Column(name = "correo_electronico", nullable = false, unique = true, columnDefinition = "TEXT")
+    @Column(name = "correo_electronico", nullable = false, unique = true, length = 100)
     private String correoElectronico;
-
-    @Column(name = "lada_movil", nullable = false)
-    private Integer ladaMovil;
 
     @Column(name = "telefono_movil", nullable = false)
     private Long telefonoMovil;
 
-    @Column(name = "lada_alternativo")
-    private Integer ladaAlternativo;
-
-    @Column(name = "telefono_alternativo")
-    private Long telefonoAlternativo;
-
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, length = 30)
     private String ocupacion;
-
-    @Column(nullable = false, columnDefinition = "TEXT")
-    private String empresa;
 
     @Column(name = "ingreso_mensual", nullable = false, precision = 15, scale = 2)
     private BigDecimal ingresoMensual;

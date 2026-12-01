@@ -21,20 +21,26 @@ public class Domicilio {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private Cliente cliente;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, length = 50)
     private String calle;
 
-    @Column(name = "numero_exterior", nullable = false, length = 20)
+    @Column(name = "numero_exterior", nullable = false, length = 10)
     private String numeroExterior;
 
-    @Column(name = "numero_interior", length = 20)
+    @Column(name = "numero_interior", length = 10)
     private String numeroInterior;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, length = 50)
     private String colonia;
 
-    @Column(nullable = false, length = 100)
+    @Column(length = 50)
+    private String localidad;
+
+    @Column(nullable = false, length = 50)
     private String municipio;
+
+    @Column(length = 50)
+    private String ciudad;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)

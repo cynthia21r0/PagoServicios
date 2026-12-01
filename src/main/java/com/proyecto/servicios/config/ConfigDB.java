@@ -27,7 +27,6 @@ import java.util.Map;
 @EnableTransactionManagement
 @EnableJpaRepositories(
         basePackages = {
-                "com.proyecto.servicios.repository.sf",
                 "com.proyecto.servicios.repository.gestopago",
                 "com.proyecto.servicios.repository.onboarding",
                 "com.proyecto.servicios.repository.transaccion"
@@ -73,7 +72,6 @@ public class ConfigDB {
         try{
           em.setDataSource(sfDatasource());
           em.setPackagesToScan(
-                  "com.proyecto.servicios.entity.sf",
                   "com.proyecto.servicios.entity.gestopago",
                   "com.proyecto.servicios.entity.onboarding",
                   "com.proyecto.servicios.entity.transaccion"
