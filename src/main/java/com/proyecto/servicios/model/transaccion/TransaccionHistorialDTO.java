@@ -22,4 +22,7 @@ public class TransaccionHistorialDTO {
     private EstatusTransaccion estatus;
     private String numAutorizacion;
     private LocalDateTime fecha;
+    private String motivoRechazo;
+    private String codigoProveedor;
+    private String referencia;
 }

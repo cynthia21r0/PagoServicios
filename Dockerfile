@@ -11,9 +11,10 @@ RUN chmod +x ./gradlew
 RUN ./gradlew bootJar -x test && rm -f build/libs/*-plain.jar
 
 FROM eclipse-temurin:17-jre
+ENV TZ=America/Mexico_City
 WORKDIR /app
 COPY --from=build /app/build/libs/*.jar app.jar
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=America/Mexico_City", "-jar", "app.jar"]

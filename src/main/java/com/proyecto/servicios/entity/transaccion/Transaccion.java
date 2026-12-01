@@ -2,11 +2,10 @@ package com.proyecto.servicios.entity.transaccion;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Entity
 @Table(name = "transacciones",
@@ -88,11 +87,25 @@ public class Transaccion {
     @Builder.Default
     private Integer intentosConciliacion = 0;
 
-    @CreationTimestamp
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 
-    @UpdateTimestamp
     @Column(name = "fecha_actualizacion")
     private LocalDateTime fechaActualizacion;
+
+    private static final ZoneId ZONA_MX = ZoneId.of("America/Mexico_City");
+
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime ahoraMx = LocalDateTime.now(ZONA_MX);
+        if (this.fechaCreacion == null) {
+            this.fechaCreacion = ahoraMx;
+        }
+        this.fechaActualizacion = ahoraMx;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.fechaActualizacion = LocalDateTime.now(ZONA_MX);
+    }
 }

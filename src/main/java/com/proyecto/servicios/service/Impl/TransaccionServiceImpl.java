@@ -415,15 +415,42 @@ public class TransaccionServiceImpl implements TransaccionService {
     }
 
     private static TransaccionHistorialDTO aHistorial(Transaccion tx) {
+        String referencia = (tx.getReferencia() != null && !tx.getReferencia().isBlank())
+                ? tx.getReferencia().trim()
+                : (tx.getTelefono() != null && !tx.getTelefono().isBlank() ? tx.getTelefono().trim() : null);
+
+        String numAuth = limpiarNumAutorizacion(tx.getNumAutorizacion());
+        String motivoRechazo = null;
+        if (tx.getEstatus() == EstatusTransaccion.RECHAZADA) {
+            motivoRechazo = GestoPagoMessageTranslator.traducirRechazo(
+                    tx.getCodigoRespuesta(), tx.getMensajeRespuesta());
+        } else if (tx.getEstatus() == EstatusTransaccion.FALLIDA) {
+            motivoRechazo = GestoPagoMessageTranslator.traducirNoEnviado(tx.getMensajeRespuesta());
+        }
+
         return TransaccionHistorialDTO.builder()
                 .folioTransaccion(tx.getId())
                 .upc(tx.getUpc())
                 .producto(tx.getNombreProducto())
                 .monto(tx.getMonto())
                 .estatus(tx.getEstatus())
-                .numAutorizacion(tx.getNumAutorizacion())
+                .numAutorizacion(numAuth)
                 .fecha(tx.getFechaCreacion())
+                .motivoRechazo(motivoRechazo)
+                .codigoProveedor(tx.getCodigoRespuesta())
+                .referencia(referencia)
                 .build();
+    }
+
+    private static String limpiarNumAutorizacion(String valor) {
+        if (valor == null) {
+            return null;
+        }
+        String limpio = valor.trim();
+        if (limpio.isEmpty() || "-1".equals(limpio) || "0".equals(limpio) || "N/A".equalsIgnoreCase(limpio)) {
+            return null;
+        }
+        return limpio;
     }
 
     @Override
@@ -476,7 +503,8 @@ public class TransaccionServiceImpl implements TransaccionService {
                 .titulo(tituloComprobante)
                 .folio(tx.getId())
                 .upc(tx.getUpc())
-                .numeroAutorizacion(tx.getNumAutorizacion() != null ? tx.getNumAutorizacion() : "N/A")
+                .numeroAutorizacion(limpiarNumAutorizacion(tx.getNumAutorizacion()) != null
+                        ? limpiarNumAutorizacion(tx.getNumAutorizacion()) : "N/A")
                 .idTransaccionProveedor(tx.getIdTxGestoPago() != null ? tx.getIdTxGestoPago() : "N/A")
                 .servicio(servicioNombre)
                 .producto(tx.getNombreProducto())
