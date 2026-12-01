@@ -124,6 +124,7 @@ public class EmailServiceImpl implements EmailService {
                 mensajeTexto,
                 servicioTexto,
                 productoTexto,
+                resolverLogoPublico(detalle.urlLogo()),
                 destinoTexto,
                 cuentaEnmascarada,
                 fechaTexto,
@@ -139,6 +140,23 @@ public class EmailServiceImpl implements EmailService {
 
         String etiquetaLog = exitosa ? "EMAIL TX EXITOSA" : "EMAIL TX RECHAZADA";
         despacharCorreo(detalle.destinatario().trim(), asunto, plano.toString(), contenidoHtml, etiquetaLog);
+    }
+
+    private static String resolverLogoPublico(String urlLogo) {
+        if (urlLogo == null || urlLogo.trim().isEmpty()) {
+            return null;
+        }
+        String limpia = urlLogo.trim();
+        if (limpia.startsWith("http://") || limpia.startsWith("https://")) {
+            return limpia;
+        }
+        if (limpia.startsWith("/gestopago/logo/")) {
+            String idServicio = limpia.substring("/gestopago/logo/".length()).trim();
+            if (!idServicio.isEmpty()) {
+                return "https://gestopago.portalventas.net/sistema/images/gestopago/servicios/" + idServicio + ".png";
+            }
+        }
+        return null;
     }
 
     private static String valorOLimpio(String valor, String defecto) {
@@ -257,6 +275,7 @@ public class EmailServiceImpl implements EmailService {
             String mensaje,
             String servicio,
             String producto,
+            String urlLogoPublico,
             String destino,
             String cuentaOrigen,
             String fecha,
@@ -275,6 +294,13 @@ public class EmailServiceImpl implements EmailService {
         String colorAclaracionBg = exitosa ? "#ECFDF5" : "#FEF2F2";
         String colorAclaracionBorder = exitosa ? "#A7F3D0" : "#FECACA";
         String colorAclaracionTexto = exitosa ? "#065F46" : "#991B1B";
+
+        String bloqueLogo = (urlLogoPublico != null && !urlLogoPublico.isBlank())
+                ? "<tr><td align=\"center\" style=\"padding:20px 28px 4px;\">"
+                  + "<div style=\"display:inline-block; background-color:#FFFFFF; border:1px solid #E5E7EB; border-radius:14px; padding:10px 14px; box-shadow:0 2px 6px rgba(0,0,0,0.06);\">"
+                  + "<img src=\"" + escaparHtml(urlLogoPublico) + "\" alt=\"" + escaparHtml(servicio) + "\" width=\"64\" height=\"64\" style=\"display:block; width:64px; height:64px; object-fit:contain; border:0;\" />"
+                  + "</div></td></tr>"
+                : "";
 
         String filaAutorizacion = (numAutorizacion != null && !numAutorizacion.isBlank())
                 ? "<tr>"
@@ -315,6 +341,9 @@ public class EmailServiceImpl implements EmailService {
                           <h1 style="margin:0; font-size:20px; font-weight:700; color:#FFFFFF;">{{TITULO}}</h1>
                         </td>
                       </tr>
+
+                      <!-- Logo del producto -->
+                      {{BLOQUE_LOGO}}
 
                       <!-- Detalles -->
                       <tr>
@@ -402,6 +431,7 @@ public class EmailServiceImpl implements EmailService {
                 .replace("{{COLOR_BORDE_CARD}}", colorBordeCard)
                 .replace("{{COLOR_HEADER_BG}}", colorHeaderBg)
                 .replace("{{COLOR_ESTADO}}", colorEstado)
+                .replace("{{BLOQUE_LOGO}}", bloqueLogo)
                 .replace("{{ESTADO}}", escaparHtml(estado))
                 .replace("{{MENSAJE}}", escaparHtml(mensaje))
                 .replace("{{SERVICIO}}", escaparHtml(servicio))

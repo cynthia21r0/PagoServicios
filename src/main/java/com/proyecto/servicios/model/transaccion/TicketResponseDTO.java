@@ -22,6 +22,7 @@ public class TicketResponseDTO {
     private String idTransaccionProveedor;
     private String servicio;
     private String producto;
+    private String urlLogo;
     private String referenciaOTelefono;
     private BigDecimal monto;
     private BigDecimal saldoDisponible;
