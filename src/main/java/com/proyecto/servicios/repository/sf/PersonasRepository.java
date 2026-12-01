@@ -1,4 +1,4 @@
-package com.proyecto.servicios.repositorys.sf;
+package com.proyecto.servicios.repository.sf;
 
 import com.proyecto.servicios.entity.sf.Personas;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,7 +8,6 @@ import java.util.Optional;
 
 @Repository
 public interface PersonasRepository  extends JpaRepository<Personas, Integer> {
-
 
     Optional<Personas> findByNombre(String nombre);
 }
