@@ -367,7 +367,9 @@ public class TransaccionServiceImpl implements TransaccionService {
 
     private TransaccionResponseDTO reproducir(Transaccion tx) {
         return switch (tx.getEstatus()) {
-            case RECHAZADA -> throw new ProveedorRechazoException(tx.getCodigoRespuesta(), tx.getMensajeRespuesta());
+            case RECHAZADA -> throw new ProveedorRechazoException(
+                    tx.getCodigoRespuesta(),
+                    GestoPagoGateway.sanitizarMensajeRechazo(tx.getCodigoRespuesta(), tx.getMensajeRespuesta()));
             case FALLIDA -> throw new ProveedorNoDisponibleException(
                     valorNoVacio(tx.getMensajeRespuesta(), "El proveedor no recibio la solicitud original"));
             default -> aRespuesta(tx);
@@ -398,7 +400,8 @@ public class TransaccionServiceImpl implements TransaccionService {
             case PENDIENTE, PENDIENTE_CONCILIACION ->
                     "La operacion esta en proceso de confirmacion. El monto permanece retenido; no la repita con otra clave. "
                             + "Reenvie la misma solicitud con la misma clave para consultar el resultado.";
-            case RECHAZADA -> valorNoVacio(tx.getMensajeRespuesta(), "La operación fue rechazada por el proveedor.");
+            case RECHAZADA -> GestoPagoGateway.sanitizarMensajeRechazo(
+                    tx.getCodigoRespuesta(), tx.getMensajeRespuesta());
             case FALLIDA -> valorNoVacio(tx.getMensajeRespuesta(), "La operacion no pudo enviarse al proveedor");
         };
     }

@@ -156,7 +156,11 @@ public class GestoPagoGateway {
                     ? parsed.getMensaje().getTexto().trim() : null;
             if (codigo != null && !codigo.isEmpty()) {
                 log.warn("sendTx rechazado con cuerpo XML, codigo={}, texto={}, upc={}", codigo, texto, upc);
-                return ResultadoProveedor.rechazo(codigo, texto, parsed.getIdTx(), parsed.getNumAutorizacion());
+                return ResultadoProveedor.rechazo(
+                        codigo,
+                        sanitizarMensajeRechazo(codigo, texto),
+                        parsed.getIdTx(),
+                        parsed.getNumAutorizacion());
             }
         } catch (Exception ignored) {
             // No era un XML de GestoPago; continuar con la clasificacion HTTP estandar
@@ -219,7 +223,29 @@ public class GestoPagoGateway {
             return ResultadoProveedor.exito(CODIGO_EXITO, "Aprobada (Simulacion Sandbox)", mockIdTx, mockAuth);
         }
         log.warn("sendTx rechazado por el proveedor, codigo={}, texto={}, upc={}", codigo, texto, upc);
-        return ResultadoProveedor.rechazo(codigo, texto, parsed.getIdTx(), parsed.getNumAutorizacion());
+        return ResultadoProveedor.rechazo(
+                codigo,
+                sanitizarMensajeRechazo(codigo, texto),
+                parsed.getIdTx(),
+                parsed.getNumAutorizacion());
+    }
+
+    public static String sanitizarMensajeRechazo(String codigo, String texto) {
+        String limpio = texto == null ? "" : texto.trim();
+        String lower = limpio.toLowerCase(Locale.ROOT);
+        if ("55".equals(codigo)
+                || lower.contains("validips")
+                || lower.contains("validationcompleted=false")
+                || lower.contains("isvalid=false")) {
+            return "La compra fue rechazada por el proveedor por restricción de origen (IP no autorizada). No se realizó ningún cargo a tu cuenta.";
+        }
+        if (limpio.isEmpty()) {
+            return "La operación fue rechazada por el proveedor.";
+        }
+        if (limpio.startsWith("{") && limpio.contains("=")) {
+            return "La compra fue rechazada por el proveedor. No se realizó ningún cargo a tu cuenta.";
+        }
+        return limpio;
     }
 
     private static GestoPagoTxResponse deserializarXml(String xml) throws JAXBException, XMLStreamException {
