@@ -7,6 +7,7 @@ import com.proyecto.servicios.repository.onboarding.UsuarioRepository;
 import com.proyecto.servicios.service.AuthService;
 import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.util.GoogleAuthenticatorUtil;
+import com.proyecto.servicios.util.NipCryptoUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -167,7 +168,9 @@ public class AuthServiceImpl implements AuthService {
         Usuario usuario = usuarioRepository.findByCorreo(correo)
                 .orElseThrow(() -> new UnauthorizedAccessException(MSG_USUARIO_NO_ENCONTRADO));
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        usuario.setPinTransaccional(encoder.encode(nuevoPin.trim()));
+        String pinLimpio = nuevoPin.trim();
+        usuario.setPinTransaccional(encoder.encode(pinLimpio));
+        usuario.setPinCifrado(NipCryptoUtil.cifrar(pinLimpio));
         usuarioRepository.save(usuario);
         log.info("[PIN BANCARIO] PIN transaccional actualizado exitosamente para {}", correo);
     }

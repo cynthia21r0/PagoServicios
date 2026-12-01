@@ -28,6 +28,7 @@ import com.proyecto.servicios.service.pago.PagoLedgerService;
 import com.proyecto.servicios.service.pago.PagoPlan;
 import com.proyecto.servicios.service.pago.ProductoPagoValidator;
 import com.proyecto.servicios.service.pago.ResultadoProveedor;
+import com.proyecto.servicios.util.GestoPagoMessageTranslator;
 import com.proyecto.servicios.util.HuellaSolicitud;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -155,12 +156,21 @@ public class TransaccionServiceImpl implements TransaccionService {
         }
 
         Transaccion tx = reserva.transaccion();
-        ResultadoProveedor resultado = gateway.enviar(payload, tx.getUpc());
+        ResultadoProveedor resultado;
+        try {
+            resultado = gateway.enviar(payload, tx.getUpc());
+        } catch (Exception ex) {
+            log.error("Error inesperado al enviar transaccion a GestoPago, tx={}, upc={}: {}",
+                    tx.getId(), tx.getUpc(), ex.getMessage());
+            resultado = ResultadoProveedor.incierto(
+                    "ERROR_DESCONOCIDO",
+                    GestoPagoMessageTranslator.traducirIncierto("ERROR_DESCONOCIDO", ex.getMessage()));
+        }
 
         Transaccion cerrada = cerrar(tx, resultado);
         return switch (resultado.tipo()) {
             case EXITO -> {
-                String mensajeApi = valorNoVacio(resultado.texto(), "Pago realizado correctamente");
+                String mensajeApi = GestoPagoMessageTranslator.traducirExito(resultado.texto());
                 notificarTransaccion(
                         correoAutenticado,
                         cerrada,
@@ -174,7 +184,7 @@ public class TransaccionServiceImpl implements TransaccionService {
             }
             case INCIERTO -> aRespuesta(cerrada);
             case RECHAZO -> {
-                String mensajeApi = valorNoVacio(resultado.texto(), "La operación fue rechazada por el proveedor.");
+                String mensajeApi = GestoPagoMessageTranslator.traducirRechazo(resultado.codigo(), resultado.texto());
                 notificarTransaccion(
                         correoAutenticado,
                         cerrada,
@@ -187,8 +197,7 @@ public class TransaccionServiceImpl implements TransaccionService {
                 throw new ProveedorRechazoException(resultado.codigo(), mensajeApi);
             }
             case NO_ENVIADO -> {
-                String mensajeError = valorNoVacio(resultado.texto(),
-                        "No fue posible conectar con el proveedor. Su saldo no fue debitado.");
+                String mensajeError = GestoPagoMessageTranslator.traducirNoEnviado(resultado.texto());
                 notificarTransaccion(
                         correoAutenticado,
                         cerrada,
@@ -369,9 +378,9 @@ public class TransaccionServiceImpl implements TransaccionService {
         return switch (tx.getEstatus()) {
             case RECHAZADA -> throw new ProveedorRechazoException(
                     tx.getCodigoRespuesta(),
-                    GestoPagoGateway.sanitizarMensajeRechazo(tx.getCodigoRespuesta(), tx.getMensajeRespuesta()));
+                    GestoPagoMessageTranslator.traducirRechazo(tx.getCodigoRespuesta(), tx.getMensajeRespuesta()));
             case FALLIDA -> throw new ProveedorNoDisponibleException(
-                    valorNoVacio(tx.getMensajeRespuesta(), "El proveedor no recibio la solicitud original"));
+                    GestoPagoMessageTranslator.traducirNoEnviado(tx.getMensajeRespuesta()));
             default -> aRespuesta(tx);
         };
     }
@@ -396,13 +405,12 @@ public class TransaccionServiceImpl implements TransaccionService {
 
     private static String mensajePara(Transaccion tx) {
         return switch (tx.getEstatus()) {
-            case EXITOSA -> valorNoVacio(tx.getMensajeRespuesta(), "Pago realizado correctamente");
+            case EXITOSA -> GestoPagoMessageTranslator.traducirExito(tx.getMensajeRespuesta());
             case PENDIENTE, PENDIENTE_CONCILIACION ->
-                    "La operacion esta en proceso de confirmacion. El monto permanece retenido; no la repita con otra clave. "
-                            + "Reenvie la misma solicitud con la misma clave para consultar el resultado.";
-            case RECHAZADA -> GestoPagoGateway.sanitizarMensajeRechazo(
+                    "Tu operación está en proceso de confirmación con el proveedor. El monto permanece retenido; consulta tu historial en unos minutos antes de reintentar.";
+            case RECHAZADA -> GestoPagoMessageTranslator.traducirRechazo(
                     tx.getCodigoRespuesta(), tx.getMensajeRespuesta());
-            case FALLIDA -> valorNoVacio(tx.getMensajeRespuesta(), "La operacion no pudo enviarse al proveedor");
+            case FALLIDA -> GestoPagoMessageTranslator.traducirNoEnviado(tx.getMensajeRespuesta());
         };
     }
 

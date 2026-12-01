@@ -10,7 +10,10 @@ import com.proyecto.servicios.entity.onboarding.catalogos.EstadoMexico;
 import com.proyecto.servicios.entity.onboarding.catalogos.Pais;
 import com.proyecto.servicios.entity.onboarding.catalogos.Sexo;
 import com.proyecto.servicios.exception.DuplicateResourceException;
+import com.proyecto.servicios.exception.ReglaNegocioException;
+import com.proyecto.servicios.exception.ResourceNotFoundException;
 import com.proyecto.servicios.exception.UnauthorizedAccessException;
+import com.proyecto.servicios.model.security.ActualizarPerfilRequest;
 import com.proyecto.servicios.model.security.ActualizarPinRequest;
 import com.proyecto.servicios.model.security.AuthRequest;
 import com.proyecto.servicios.model.security.AuthResponse;
@@ -26,10 +29,12 @@ import com.proyecto.servicios.service.AuthService;
 import com.proyecto.servicios.service.CuentaService;
 import com.proyecto.servicios.service.OAuthClientService;
 import com.proyecto.servicios.util.GoogleAuthenticatorUtil;
+import com.proyecto.servicios.util.NipCryptoUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
@@ -44,6 +49,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -275,13 +281,218 @@ public class AuthController {
             throw new UnauthorizedAccessException("Código de seguridad 2FA incorrecto o expirado");
         }
 
-        usuario.setPinTransaccional(encoder.encode(nuevoPin.trim()));
+        String pinLimpio = nuevoPin.trim();
+        usuario.setPinTransaccional(encoder.encode(pinLimpio));
+        usuario.setPinCifrado(NipCryptoUtil.cifrar(pinLimpio));
         usuarioRepository.save(usuario);
 
         return ResponseEntity.ok(Map.of(
                 KEY_MENSAJE, "NIP de tarjeta actualizado exitosamente",
                 KEY_STATUS, 200
         ));
+    }
+
+    @PostMapping("/pin/consultar")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> consultarPin(
+            @RequestBody Map<String, String> body,
+            Authentication authentication) {
+
+        if (authentication == null || authentication.getName() == null) {
+            throw new UnauthorizedAccessException(MSG_SESION_NO_AUTENTICADA);
+        }
+
+        String password = body == null ? null : body.get("password");
+        if (password == null || password.isBlank()) {
+            throw new UnauthorizedAccessException("La contraseña de acceso es requerida");
+        }
+
+        Usuario usuario = usuarioRepository.findByCorreo(authentication.getName())
+                .orElseThrow(() -> new UnauthorizedAccessException(MSG_USUARIO_NO_ENCONTRADO));
+
+        PasswordEncoder encoder = new BCryptPasswordEncoder();
+        if (!encoder.matches(password.trim(), usuario.getPassword())) {
+            throw new UnauthorizedAccessException("Contraseña de acceso incorrecta");
+        }
+
+        if (usuario.getPinTransaccional() == null || usuario.getPinTransaccional().isBlank()) {
+            throw new ReglaNegocioException("Tu cuenta aún no tiene un NIP transaccional configurado.");
+        }
+
+        String nip = resolverNipConsultable(usuario, encoder);
+        if (nip == null) {
+            throw new ReglaNegocioException(
+                    "Tu NIP fue configurado antes de habilitar esta consulta. Actualízalo en esta sección para poder verlo cuando lo necesites.");
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "nip", nip,
+                KEY_MENSAJE, "NIP consultado exitosamente",
+                KEY_STATUS, 200
+        ));
+    }
+
+    @PostMapping("/password/solicitar-recuperacion")
+    public ResponseEntity<Map<String, Object>> solicitarRecuperacionPassword(
+            @RequestBody Map<String, String> body) {
+
+        String correo = body == null ? null : body.get(KEY_CORREO);
+        if (correo == null || correo.isBlank()) {
+            throw new ReglaNegocioException("El correo electrónico es obligatorio");
+        }
+
+        String correoNormalizado = correo.trim().toLowerCase();
+        String limiterKey = "PWD_RESET_REQ:" + correoNormalizado;
+        otpAttemptLimiter.verificarPermitido(limiterKey);
+
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correoNormalizado)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No existe una cuenta registrada con el correo proporcionado"));
+
+        if (!Boolean.TRUE.equals(usuario.getActivo())) {
+            throw new UnauthorizedAccessException("La cuenta se encuentra inactiva");
+        }
+
+        authService.solicitarOtp(usuario);
+        String correoEnmascarado = enmascararCorreo(usuario.getCorreo());
+
+        return ResponseEntity.ok(Map.of(
+                KEY_MENSAJE, "Código de recuperación enviado a tu correo " + correoEnmascarado,
+                "correoEnmascarado", correoEnmascarado,
+                KEY_STATUS, 200
+        ));
+    }
+
+    @PostMapping("/password/restablecer")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> restablecerPassword(
+            @RequestBody Map<String, String> body) {
+
+        String correo = body == null ? null : body.get(KEY_CORREO);
+        String otp = body == null ? null : body.get("otp");
+        String nuevaPassword = body == null ? null : body.get("nuevaPassword");
+
+        if (correo == null || correo.isBlank()) {
+            throw new ReglaNegocioException("El correo electrónico es obligatorio");
+        }
+        if (otp == null || !otp.trim().matches("^\\d{6}$")) {
+            throw new ReglaNegocioException("El código de verificación debe tener exactamente 6 dígitos");
+        }
+        if (nuevaPassword == null
+                || !nuevaPassword.matches("^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!._\\-*])(?=\\S+$).{8,12}$")) {
+            throw new ReglaNegocioException(
+                    "La contraseña debe tener entre 8 y 12 caracteres, una mayúscula, una minúscula, un número, un símbolo (@#$%^&+=!._-*) y sin espacios");
+        }
+
+        String correoNormalizado = correo.trim().toLowerCase();
+        String limiterKey = "PWD_RESET_VERIFY:" + correoNormalizado;
+        otpAttemptLimiter.verificarPermitido(limiterKey);
+
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correoNormalizado)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No existe una cuenta registrada con el correo proporcionado"));
+
+        if (!Boolean.TRUE.equals(usuario.getActivo())) {
+            throw new UnauthorizedAccessException("La cuenta se encuentra inactiva");
+        }
+
+        boolean esValidoOtp = authService.validarOtp(usuario, otp.trim());
+        boolean esValidoTotp = !esValidoOtp
+                && usuario.getTotpSecret() != null
+                && authService.validarTotpSinReutilizar(usuario, otp.trim());
+
+        if (!esValidoOtp && !esValidoTotp) {
+            otpAttemptLimiter.registrarFallo(limiterKey);
+            throw new UnauthorizedAccessException("Código de verificación incorrecto o expirado");
+        }
+
+        otpAttemptLimiter.reiniciar(limiterKey);
+        PasswordEncoder encoder = new BCryptPasswordEncoder();
+        usuario.setPassword(encoder.encode(nuevaPassword));
+        usuario.setSessionId(null);
+        usuario.setSessionDeviceId(null);
+        usuarioRepository.save(usuario);
+
+        return ResponseEntity.ok(Map.of(
+                KEY_MENSAJE, "Contraseña restablecida exitosamente. Ya puedes iniciar sesión.",
+                KEY_STATUS, 200
+        ));
+    }
+
+    @GetMapping("/perfil")
+    @Transactional(readOnly = true)
+    public ResponseEntity<Map<String, Object>> obtenerPerfil(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new UnauthorizedAccessException(MSG_SESION_NO_AUTENTICADA);
+        }
+
+        Usuario usuario = usuarioRepository.findByCorreo(authentication.getName())
+                .orElseThrow(() -> new UnauthorizedAccessException(MSG_USUARIO_NO_ENCONTRADO));
+
+        Cliente cliente = usuario.getCliente();
+        if (cliente == null) {
+            throw new ResourceNotFoundException("No se encontró el perfil de cliente asociado a esta cuenta");
+        }
+
+        return ResponseEntity.ok(construirMapaPerfil(usuario, cliente));
+    }
+
+    @PutMapping("/perfil")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> actualizarPerfil(
+            @Valid @RequestBody ActualizarPerfilRequest req,
+            Authentication authentication) {
+
+        if (authentication == null || authentication.getName() == null) {
+            throw new UnauthorizedAccessException(MSG_SESION_NO_AUTENTICADA);
+        }
+
+        Usuario usuario = usuarioRepository.findByCorreo(authentication.getName())
+                .orElseThrow(() -> new UnauthorizedAccessException(MSG_USUARIO_NO_ENCONTRADO));
+
+        Cliente cliente = usuario.getCliente();
+        if (cliente == null) {
+            throw new ResourceNotFoundException("No se encontró el perfil de cliente asociado a esta cuenta");
+        }
+
+        String telLimpio = req.getTelefono().trim();
+        if (telLimpio.matches("^(\\d)\\1{9}$")) {
+            throw new ReglaNegocioException("Ingresa un teléfono móvil real");
+        }
+
+        cliente.setNombre(req.getNombre().trim());
+        cliente.setSegundoNombre(valorOpcional(req.getSegundoNombre()));
+        cliente.setApellidoPaterno(req.getApellidoPaterno().trim());
+        cliente.setApellidoMaterno(req.getApellidoMaterno().trim());
+        cliente.setTelefonoMovil(Long.parseLong(telLimpio));
+        cliente.setEstadoCivil(parsearEstadoCivil(req.getEstadoCivil()));
+        cliente.setOcupacion(valorConDefecto(req.getOcupacion(), "Empleado"));
+        cliente.setIngresoMensual(obtenerIngresoMensual(req.getIngresoMensual()));
+
+        Domicilio dom = cliente.getDomicilio();
+        if (dom == null) {
+            dom = new Domicilio();
+            dom.setCliente(cliente);
+            cliente.setDomicilio(dom);
+        }
+        dom.setCalle(req.getCalle().trim());
+        dom.setNumeroExterior(req.getNumeroExterior().trim());
+        dom.setNumeroInterior(valorOpcional(req.getNumeroInterior()));
+        dom.setColonia(req.getColonia().trim());
+        dom.setLocalidad(valorOpcional(req.getLocalidad()));
+        dom.setMunicipio(req.getMunicipio().trim());
+        dom.setCiudad(valorOpcional(req.getCiudad()));
+        dom.setEstado(parsearEstadoMexico(req.getEstado()));
+        dom.setCodigoPostal(req.getCodigoPostal());
+        dom.setPais(parsearPais(req.getPais()));
+
+        ClienteRepository clienteRepo = obtenerBean(ClienteRepository.class);
+        Cliente clienteActualizado = clienteRepo.save(cliente);
+
+        Map<String, Object> respuesta = construirMapaPerfil(usuario, clienteActualizado);
+        respuesta.put(KEY_MENSAJE, "Perfil actualizado exitosamente");
+        respuesta.put(KEY_STATUS, 200);
+        return ResponseEntity.ok(respuesta);
     }
 
     @PostMapping("/pin")
@@ -379,6 +590,7 @@ public class AuthController {
                 .activo(true)
                 .rol("CLIENTE")
                 .pinTransaccional(encoder.encode(nipInicial))
+                .pinCifrado(NipCryptoUtil.cifrar(nipInicial))
                 .build();
 
         usuarioRepository.save(usuario);
@@ -387,6 +599,7 @@ public class AuthController {
                 KEY_MENSAJE, "Cuenta bancaria y usuario creados exitosamente",
                 "numeroCuenta", cuenta.getNumeroCuenta(),
                 "saldoInicial", cuenta.getSaldo(),
+                "nipInicial", nipInicial,
                 KEY_CORREO, usuario.getCorreo(),
                 KEY_STATUS, 201
         ));
@@ -577,6 +790,73 @@ public class AuthController {
             }
             return EstadoMexico.CIUDAD_DE_MEXICO;
         }
+    }
+
+    private Map<String, Object> construirMapaPerfil(Usuario usuario, Cliente cliente) {
+        Map<String, Object> perfil = new LinkedHashMap<>();
+        perfil.put(KEY_CORREO, usuario.getCorreo());
+        perfil.put("nombre", cliente.getNombre());
+        perfil.put("segundoNombre", cliente.getSegundoNombre() != null ? cliente.getSegundoNombre() : "");
+        perfil.put("apellidoPaterno", cliente.getApellidoPaterno());
+        perfil.put("apellidoMaterno", cliente.getApellidoMaterno());
+        perfil.put("fechaNacimiento", cliente.getFechaNacimiento() != null ? cliente.getFechaNacimiento().toString() : "");
+        perfil.put("curp", cliente.getCurp() != null ? cliente.getCurp().trim() : "");
+        perfil.put("rfc", cliente.getRfc() != null ? cliente.getRfc().trim() : "");
+        perfil.put("sexo", cliente.getSexo() != null ? cliente.getSexo().name() : "MASCULINO");
+        perfil.put("estadoCivil", cliente.getEstadoCivil() != null ? cliente.getEstadoCivil().name() : "SOLTERO");
+        perfil.put("ocupacion", cliente.getOcupacion() != null ? cliente.getOcupacion() : "");
+        perfil.put("ingresoMensual", cliente.getIngresoMensual());
+        perfil.put("telefono", cliente.getTelefonoMovil() != null ? String.valueOf(cliente.getTelefonoMovil()) : "");
+
+        Domicilio dom = cliente.getDomicilio();
+        perfil.put("calle", dom != null && dom.getCalle() != null ? dom.getCalle() : "");
+        perfil.put("numeroExterior", dom != null && dom.getNumeroExterior() != null ? dom.getNumeroExterior() : "");
+        perfil.put("numeroInterior", dom != null && dom.getNumeroInterior() != null ? dom.getNumeroInterior() : "");
+        perfil.put("colonia", dom != null && dom.getColonia() != null ? dom.getColonia() : "");
+        perfil.put("localidad", dom != null && dom.getLocalidad() != null ? dom.getLocalidad() : "");
+        perfil.put("municipio", dom != null && dom.getMunicipio() != null ? dom.getMunicipio() : "");
+        perfil.put("ciudad", dom != null && dom.getCiudad() != null ? dom.getCiudad() : "");
+        perfil.put("estado", dom != null && dom.getEstado() != null ? dom.getEstado().name() : "CIUDAD_DE_MEXICO");
+        perfil.put("codigoPostal", dom != null && dom.getCodigoPostal() != null
+                ? String.format("%05d", dom.getCodigoPostal())
+                : "");
+        perfil.put("pais", dom != null && dom.getPais() != null ? dom.getPais().name() : "MEXICO");
+        return perfil;
+    }
+
+    private String resolverNipConsultable(Usuario usuario, PasswordEncoder encoder) {
+        if (usuario.getPinCifrado() != null && !usuario.getPinCifrado().isBlank()) {
+            String descifrado = NipCryptoUtil.descifrar(usuario.getPinCifrado());
+            if (descifrado != null
+                    && descifrado.matches("^\\d{4}$")
+                    && encoder.matches(descifrado, usuario.getPinTransaccional())) {
+                return descifrado;
+            }
+        }
+
+        String telefonoCliente = null;
+        try {
+            if (usuario.getCliente() != null && usuario.getCliente().getTelefonoMovil() != null) {
+                telefonoCliente = String.valueOf(usuario.getCliente().getTelefonoMovil());
+            }
+        } catch (Exception ignored) {
+            telefonoCliente = null;
+        }
+
+        String candidatoInicial = obtenerNipInicial(telefonoCliente);
+        if (encoder.matches(candidatoInicial, usuario.getPinTransaccional())) {
+            usuario.setPinCifrado(NipCryptoUtil.cifrar(candidatoInicial));
+            usuarioRepository.save(usuario);
+            return candidatoInicial;
+        }
+
+        if (!"1234".equals(candidatoInicial) && encoder.matches("1234", usuario.getPinTransaccional())) {
+            usuario.setPinCifrado(NipCryptoUtil.cifrar("1234"));
+            usuarioRepository.save(usuario);
+            return "1234";
+        }
+
+        return null;
     }
 
     private String obtenerNipInicial(String telefono) {

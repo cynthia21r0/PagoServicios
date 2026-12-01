@@ -30,14 +30,22 @@ public class CatalogoController {
     @PreAuthorize("hasAuthority('SCOPE_READ')")
     @GetMapping(value = "/gestopago/catalogo", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Object> obtenerCatalogo() {
-        List<CatalogoProducto> catalogo = catalogoService.obtenerCatalogo();
-        if (catalogo.isEmpty()) {
+        try {
+            List<CatalogoProducto> catalogo = catalogoService.obtenerCatalogo();
+            if (catalogo.isEmpty()) {
+                GenericResponse<Void> respuesta = new GenericResponse<>();
+                respuesta.setCodigo(1);
+                respuesta.setMensaje("El catálogo de productos no está disponible en este momento. Intenta más tarde.");
+                return new ResponseEntity<>(respuesta, HttpStatus.NOT_FOUND);
+            }
+            return new ResponseEntity<>(catalogo, HttpStatus.OK);
+        } catch (Exception ex) {
+            log.error("Error inesperado consultando el catalogo de productos: {}", ex.getMessage());
             GenericResponse<Void> respuesta = new GenericResponse<>();
-            respuesta.setCodigo(1);
-            respuesta.setMensaje("El catalogo de productos no esta disponible");
-            return new ResponseEntity<>(respuesta, HttpStatus.NOT_FOUND);
+            respuesta.setCodigo(503);
+            respuesta.setMensaje("No pudimos cargar el catálogo de servicios en este momento. Intenta nuevamente en unos segundos.");
+            return new ResponseEntity<>(respuesta, HttpStatus.SERVICE_UNAVAILABLE);
         }
-        return new ResponseEntity<>(catalogo, HttpStatus.OK);
     }
 
     @GetMapping(value = {"/gestopago/logo/{idServicio}", "//gestopago/logo/{idServicio}"}, produces = MediaType.IMAGE_PNG_VALUE)

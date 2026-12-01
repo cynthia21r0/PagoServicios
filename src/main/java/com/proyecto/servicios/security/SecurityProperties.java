@@ -17,6 +17,8 @@ public class SecurityProperties {
             "/auth/verificar-correo",
             "/auth/verificar-curp",
             "/auth/verificar-rfc",
+            "/auth/password/solicitar-recuperacion",
+            "/auth/password/restablecer",
             "/auth/2fa/validar",
             "/auth/login-biometrico",
             "/swagger-ui/**",

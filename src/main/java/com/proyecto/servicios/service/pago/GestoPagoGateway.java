@@ -7,6 +7,7 @@ import com.proyecto.servicios.config.GestoPagoTxProperties;
 import com.proyecto.servicios.exception.ProveedorNoDisponibleException;
 import com.proyecto.servicios.model.gestopago.tx.GestoPagoTxResponse;
 import com.proyecto.servicios.util.GestoPagoCryptoUtil;
+import com.proyecto.servicios.util.GestoPagoMessageTranslator;
 import feign.FeignException;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
@@ -63,23 +64,25 @@ public class GestoPagoGateway {
     }
 
     public String construirPayload(PagoPlan plan, String upc) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("idProducto", Integer.parseInt(plan.producto().getIdProducto()));
-        payload.put("idServicio", Integer.parseInt(plan.producto().getIdServicio()));
-        payload.put("telefono", plan.telefono());
-        payload.put("horaLocal", ZonedDateTime.now(ZONA_MX).format(HORA_LOCAL));
-        if (plan.referencia() != null) {
-            payload.put("referencia", plan.referencia());
-        }
-        if (plan.montoAbierto()) {
-            payload.put("montoPago", plan.monto());
-        }
-        payload.put("upc", upc);
-        payload.put("unidad", properties.getUnidad());
         try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("idProducto", Integer.parseInt(plan.producto().getIdProducto().trim()));
+            payload.put("idServicio", Integer.parseInt(plan.producto().getIdServicio().trim()));
+            payload.put("telefono", plan.telefono());
+            payload.put("horaLocal", ZonedDateTime.now(ZONA_MX).format(HORA_LOCAL));
+            if (plan.referencia() != null) {
+                payload.put("referencia", plan.referencia());
+            }
+            if (plan.montoAbierto()) {
+                payload.put("montoPago", plan.monto());
+            }
+            payload.put("upc", upc);
+            payload.put("unidad", properties.getUnidad());
             return objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("No fue posible serializar el payload de la transaccion", e);
+        } catch (JsonProcessingException | RuntimeException e) {
+            log.error("No fue posible preparar el payload de la transaccion, upc={}: {}", upc, e.getMessage());
+            throw new ProveedorNoDisponibleException(
+                    "No pudimos preparar los datos de la operación. No se realizó ningún cargo; intenta nuevamente.");
         }
     }
 
@@ -87,9 +90,9 @@ public class GestoPagoGateway {
         String signed;
         try {
             signed = cryptoUtil.encrypt(payloadJson);
-        } catch (RuntimeException e) {
-            log.error("No fue posible cifrar el payload, upc={}", upc);
-            return ResultadoProveedor.noEnviado("ERROR_CIFRADO");
+        } catch (Exception e) {
+            log.error("No fue posible cifrar el payload, upc={}: {}", upc, e.getMessage());
+            return ResultadoProveedor.noEnviado(GestoPagoMessageTranslator.traducirNoEnviado("ERROR_CIFRADO"));
         }
         String random = String.valueOf(System.currentTimeMillis());
 
@@ -98,42 +101,55 @@ public class GestoPagoGateway {
             respuesta = client.sendTx(properties.getApiKey(), random, signed);
         } catch (ProveedorNoDisponibleException e) {
             log.error("sendTx no enviado, upc={}: {}", upc, e.getMessage());
-            return ResultadoProveedor.noEnviado("SIN_TOKEN");
+            return ResultadoProveedor.noEnviado(GestoPagoMessageTranslator.traducirNoEnviado("SIN_TOKEN"));
         } catch (FeignException e) {
             return clasificarFalloFeign(e, upc);
         } catch (Exception e) {
             if (nuncaLlegoAlProveedor(e)) {
                 log.error("sendTx sin conexion con el proveedor, upc={}", upc);
-                return ResultadoProveedor.noEnviado("SIN_CONEXION");
+                return ResultadoProveedor.noEnviado(GestoPagoMessageTranslator.traducirNoEnviado("SIN_CONEXION"));
             }
             log.error("sendTx fallo con resultado desconocido, upc={}, tipo={}", upc, e.getClass().getSimpleName());
-            return ResultadoProveedor.incierto("ERROR_DESCONOCIDO", e.getClass().getSimpleName());
+            return ResultadoProveedor.incierto(
+                    "ERROR_DESCONOCIDO",
+                    GestoPagoMessageTranslator.traducirIncierto("ERROR_DESCONOCIDO", e.getMessage()));
         }
 
         return interpretar(respuesta, upc);
     }
 
     private ResultadoProveedor clasificarFalloFeign(FeignException e, String upc) {
-        int status = e.status();
-        String cuerpoError = extraerCuerpoError(e);
-        if (status >= 400 && status < 500) {
-            ResultadoProveedor rechazoXml = intentarInterpretarRechazoXml(cuerpoError, upc);
-            if (rechazoXml != null) {
-                return rechazoXml;
+        try {
+            int status = e.status();
+            String cuerpoError = extraerCuerpoError(e);
+            if (status >= 400 && status < 500) {
+                ResultadoProveedor rechazoXml = intentarInterpretarRechazoXml(cuerpoError, upc);
+                if (rechazoXml != null) {
+                    return rechazoXml;
+                }
+                log.error("sendTx rechazado por HTTP {}, upc={}", status, upc);
+                return ResultadoProveedor.noEnviado(GestoPagoMessageTranslator.traducirNoEnviado("HTTP_" + status));
             }
-            log.error("sendTx rechazado por HTTP {}, upc={}", status, upc);
-            return ResultadoProveedor.noEnviado("HTTP_" + status);
+            if (status >= 500) {
+                log.error("sendTx respondio HTTP {}, upc={}: resultado incierto", status, upc);
+                return ResultadoProveedor.incierto(
+                        "HTTP_" + status,
+                        GestoPagoMessageTranslator.traducirIncierto("HTTP_" + status, cuerpoError));
+            }
+            if (nuncaLlegoAlProveedor(e)) {
+                log.error("sendTx sin conexion con el proveedor, upc={}", upc);
+                return ResultadoProveedor.noEnviado(GestoPagoMessageTranslator.traducirNoEnviado("SIN_CONEXION"));
+            }
+            log.error("sendTx sin respuesta (timeout o corte), upc={}: resultado incierto", upc);
+            return ResultadoProveedor.incierto(
+                    "TIMEOUT",
+                    GestoPagoMessageTranslator.traducirIncierto("TIMEOUT", e.getMessage()));
+        } catch (Exception ex) {
+            log.error("Error clasificando fallo de comunicacion con GestoPago, upc={}: {}", upc, ex.getMessage());
+            return ResultadoProveedor.incierto(
+                    "ERROR_DESCONOCIDO",
+                    GestoPagoMessageTranslator.traducirIncierto("ERROR_DESCONOCIDO", ex.getMessage()));
         }
-        if (status >= 500) {
-            log.error("sendTx respondio HTTP {}, upc={}: resultado incierto", status, upc);
-            return ResultadoProveedor.incierto("HTTP_" + status, "Error del servidor del proveedor");
-        }
-        if (nuncaLlegoAlProveedor(e)) {
-            log.error("sendTx sin conexion con el proveedor, upc={}", upc);
-            return ResultadoProveedor.noEnviado("SIN_CONEXION");
-        }
-        log.error("sendTx sin respuesta (timeout o corte), upc={}: resultado incierto", upc);
-        return ResultadoProveedor.incierto("TIMEOUT", "Sin respuesta del proveedor");
     }
 
     private static String extraerCuerpoError(FeignException e) {
@@ -188,64 +204,69 @@ public class GestoPagoGateway {
     }
 
     private ResultadoProveedor interpretar(ResponseEntity<String> respuesta, String upc) {
-        if (respuesta == null || respuesta.getBody() == null || respuesta.getBody().isBlank()) {
-            log.error("sendTx devolvio una respuesta vacia, upc={}: resultado incierto", upc);
-            return ResultadoProveedor.incierto("RESPUESTA_VACIA", "El proveedor respondio sin contenido");
-        }
-
-        GestoPagoTxResponse parsed;
         try {
-            parsed = deserializarXml(respuesta.getBody());
-        } catch (JAXBException | XMLStreamException | RuntimeException e) {
-            log.error("sendTx devolvio un cuerpo ilegible, upc={}: resultado incierto", upc);
-            return ResultadoProveedor.incierto("RESPUESTA_ILEGIBLE", "No fue posible interpretar la respuesta");
-        }
+            if (respuesta == null || respuesta.getBody() == null || respuesta.getBody().isBlank()) {
+                log.error("sendTx devolvio una respuesta vacia, upc={}: resultado incierto", upc);
+                return ResultadoProveedor.incierto(
+                        "RESPUESTA_VACIA",
+                        GestoPagoMessageTranslator.traducirIncierto("RESPUESTA_VACIA", null));
+            }
 
-        String codigo = parsed.getMensaje() != null && parsed.getMensaje().getCodigo() != null
-                ? parsed.getMensaje().getCodigo().trim() : null;
-        String texto = parsed.getMensaje() != null && parsed.getMensaje().getTexto() != null
-                ? parsed.getMensaje().getTexto().trim() : null;
-        if (codigo == null || codigo.isEmpty()) {
-            log.error("sendTx devolvio una respuesta sin codigo, upc={}: resultado incierto", upc);
-            return ResultadoProveedor.incierto("SIN_CODIGO", "La respuesta no trae codigo de operacion");
+            GestoPagoTxResponse parsed;
+            try {
+                parsed = deserializarXml(respuesta.getBody());
+            } catch (JAXBException | XMLStreamException | RuntimeException e) {
+                log.error("sendTx devolvio un cuerpo ilegible, upc={}: resultado incierto", upc);
+                return ResultadoProveedor.incierto(
+                        "RESPUESTA_ILEGIBLE",
+                        GestoPagoMessageTranslator.traducirIncierto("RESPUESTA_ILEGIBLE", null));
+            }
+
+            String codigo = parsed.getMensaje() != null && parsed.getMensaje().getCodigo() != null
+                    ? parsed.getMensaje().getCodigo().trim() : null;
+            String texto = parsed.getMensaje() != null && parsed.getMensaje().getTexto() != null
+                    ? parsed.getMensaje().getTexto().trim() : null;
+            if (codigo == null || codigo.isEmpty()) {
+                log.error("sendTx devolvio una respuesta sin codigo, upc={}: resultado incierto", upc);
+                return ResultadoProveedor.incierto(
+                        "SIN_CODIGO",
+                        GestoPagoMessageTranslator.traducirIncierto("SIN_CODIGO", texto));
+            }
+            if (CODIGO_EXITO.equals(codigo)) {
+                return ResultadoProveedor.exito(
+                        codigo,
+                        GestoPagoMessageTranslator.traducirExito(texto),
+                        parsed.getIdTx(),
+                        parsed.getNumAutorizacion());
+            }
+            if (properties.getCodigosPendientes().contains(codigo)) {
+                log.warn("sendTx devolvio codigo en proceso {}, texto={}, upc={}", codigo, texto, upc);
+                return ResultadoProveedor.incierto(
+                        codigo,
+                        GestoPagoMessageTranslator.traducirIncierto(codigo, texto));
+            }
+            if (properties.isMockSandbox()) {
+                log.info("Mock sandbox activo: simulando aprobacion exitosa para codigo rechazo {} en upc={}", codigo, upc);
+                String mockIdTx = parsed.getIdTx() != null ? parsed.getIdTx() : String.valueOf(System.currentTimeMillis() % 10000000);
+                String mockAuth = parsed.getNumAutorizacion() != null ? parsed.getNumAutorizacion() : "AUTH-" + (System.currentTimeMillis() % 100000);
+                return ResultadoProveedor.exito(CODIGO_EXITO, "Tu operación fue aprobada correctamente (modo pruebas).", mockIdTx, mockAuth);
+            }
+            log.warn("sendTx rechazado por el proveedor, codigo={}, texto={}, upc={}", codigo, texto, upc);
+            return ResultadoProveedor.rechazo(
+                    codigo,
+                    sanitizarMensajeRechazo(codigo, texto),
+                    parsed.getIdTx(),
+                    parsed.getNumAutorizacion());
+        } catch (Exception ex) {
+            log.error("Error inesperado interpretando respuesta de GestoPago, upc={}: {}", upc, ex.getMessage());
+            return ResultadoProveedor.incierto(
+                    "ERROR_DESCONOCIDO",
+                    GestoPagoMessageTranslator.traducirIncierto("ERROR_DESCONOCIDO", ex.getMessage()));
         }
-        if (CODIGO_EXITO.equals(codigo)) {
-            return ResultadoProveedor.exito(codigo, texto, parsed.getIdTx(), parsed.getNumAutorizacion());
-        }
-        if (properties.getCodigosPendientes().contains(codigo)) {
-            log.warn("sendTx devolvio codigo en proceso {}, texto={}, upc={}", codigo, texto, upc);
-            return ResultadoProveedor.incierto(codigo, texto);
-        }
-        if (properties.isMockSandbox()) {
-            log.info("Mock sandbox activo: simulando aprobacion exitosa para codigo rechazo {} en upc={}", codigo, upc);
-            String mockIdTx = parsed.getIdTx() != null ? parsed.getIdTx() : String.valueOf(System.currentTimeMillis() % 10000000);
-            String mockAuth = parsed.getNumAutorizacion() != null ? parsed.getNumAutorizacion() : "AUTH-" + (System.currentTimeMillis() % 100000);
-            return ResultadoProveedor.exito(CODIGO_EXITO, "Aprobada (Simulacion Sandbox)", mockIdTx, mockAuth);
-        }
-        log.warn("sendTx rechazado por el proveedor, codigo={}, texto={}, upc={}", codigo, texto, upc);
-        return ResultadoProveedor.rechazo(
-                codigo,
-                sanitizarMensajeRechazo(codigo, texto),
-                parsed.getIdTx(),
-                parsed.getNumAutorizacion());
     }
 
     public static String sanitizarMensajeRechazo(String codigo, String texto) {
-        String limpio = texto == null ? "" : texto.trim();
-        String lower = limpio.toLowerCase(Locale.ROOT);
-        if ("55".equals(codigo)
-                || lower.contains("validips")
-                || lower.contains("validationcompleted=false")
-                || lower.contains("isvalid=false")) {
-            return "La compra fue rechazada por el proveedor por restricción de origen (IP no autorizada). No se realizó ningún cargo a tu cuenta.";
-        }
-        if (limpio.isEmpty()) {
-            return "La operación fue rechazada por el proveedor.";
-        }
-        if (limpio.startsWith("{") && limpio.contains("=")) {
-            return "La compra fue rechazada por el proveedor. No se realizó ningún cargo a tu cuenta.";
-        }
-        return limpio;
+        return GestoPagoMessageTranslator.traducirRechazo(codigo, texto);
     }
 
     private static GestoPagoTxResponse deserializarXml(String xml) throws JAXBException, XMLStreamException {

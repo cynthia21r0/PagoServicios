@@ -48,6 +48,9 @@ public class Usuario {
     @Column(name = "pin_transaccional", length = 255)
     private String pinTransaccional;
 
+    @Column(name = "pin_cifrado", length = 255)
+    private String pinCifrado;
+
     @Column(name = "totp_secret", length = 64)
     private String totpSecret;
 

@@ -1,6 +1,7 @@
 package com.proyecto.servicios.exception;
 
 import com.proyecto.servicios.model.response.GenericResponse;
+import com.proyecto.servicios.util.GestoPagoMessageTranslator;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -121,22 +122,22 @@ public class GlobalExceptionHandler extends com.proyecto.servicios.controller.Va
     public ResponseEntity<GenericResponse<Void>> handleProveedorRechazo(ProveedorRechazoException ex) {
         log.warn("Operacion rechazada por el proveedor. Codigo={}, Mensaje={}",
                 ex.getCodigoProveedor(), ex.getMessage());
+        String mensajeNatural = GestoPagoMessageTranslator.traducirRechazo(
+                ex.getCodigoProveedor(),
+                ex.getMensajeProveedor() != null ? ex.getMensajeProveedor() : ex.getMessage());
         Map<String, String> errores = new HashMap<>();
         if (ex.getCodigoProveedor() != null && !ex.getCodigoProveedor().isBlank()) {
             errores.put("codigoProveedor", ex.getCodigoProveedor());
         }
-        if (ex.getMensajeProveedor() != null && !ex.getMensajeProveedor().isBlank()) {
-            errores.put("mensajeProveedor", ex.getMensajeProveedor());
-        }
-        return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(),
-                errores.isEmpty() ? null : errores);
+        errores.put("mensajeProveedor", mensajeNatural);
+        return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, mensajeNatural, errores);
     }
 
     @ExceptionHandler(ProveedorNoDisponibleException.class)
     public ResponseEntity<GenericResponse<Void>> handleProveedorNoDisponible(ProveedorNoDisponibleException ex) {
         log.error("Proveedor no disponible: {}", ex.getMessage());
-        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE,
-                "El proveedor de pagos no esta disponible. No se realizo ningun cargo; intente mas tarde.");
+        String mensajeNatural = GestoPagoMessageTranslator.traducirNoEnviado(ex.getMessage());
+        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, mensajeNatural);
     }
 
     @ExceptionHandler(PessimisticLockingFailureException.class)

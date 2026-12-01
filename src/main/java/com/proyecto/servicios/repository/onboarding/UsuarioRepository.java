@@ -13,6 +13,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long>, JpaSpec
 
     Optional<Usuario> findByCorreo(String correo);
 
+    Optional<Usuario> findByCorreoIgnoreCase(String correo);
+
     Optional<Usuario> findByClienteId(Long clienteId);
 
     List<Usuario> findByActivo(Boolean activo);
