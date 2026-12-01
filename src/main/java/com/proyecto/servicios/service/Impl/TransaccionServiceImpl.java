@@ -255,6 +255,7 @@ public class TransaccionServiceImpl implements TransaccionService {
             String servicioNombre = productoCatalogo != null && productoCatalogo.getServicio() != null
                     ? productoCatalogo.getServicio()
                     : tx.getIdServicio();
+            String urlLogo = resolverUrlLogo(productoCatalogo, tx.getIdServicio());
             String leyenda = productoCatalogo != null ? productoCatalogo.getLegend() : null;
             BigDecimal saldo = tx.getSaldoNuevo() != null ? tx.getSaldoNuevo() : obtenerSaldoActual(tx.getNumeroCuenta());
 
@@ -265,6 +266,7 @@ public class TransaccionServiceImpl implements TransaccionService {
                     mensaje,
                     servicioNombre,
                     tx.getNombreProducto(),
+                    urlLogo,
                     referencia,
                     tx.getNumeroCuenta(),
                     tx.getFechaCreacion() != null ? tx.getFechaCreacion() : LocalDateTime.now(),
@@ -301,6 +303,7 @@ public class TransaccionServiceImpl implements TransaccionService {
             String nombreProducto = productoCatalogo != null && productoCatalogo.getNombreProducto() != null
                     ? productoCatalogo.getNombreProducto()
                     : "Producto " + idProductoFallback;
+            String urlLogo = resolverUrlLogo(productoCatalogo, null);
             String leyenda = productoCatalogo != null ? productoCatalogo.getLegend() : null;
             BigDecimal saldo = obtenerSaldoActual(numeroCuenta);
 
@@ -311,6 +314,7 @@ public class TransaccionServiceImpl implements TransaccionService {
                     motivo,
                     servicioNombre,
                     nombreProducto,
+                    urlLogo,
                     referencia,
                     numeroCuenta,
                     LocalDateTime.now(),
@@ -342,6 +346,19 @@ public class TransaccionServiceImpl implements TransaccionService {
         return cuentaRepository.findByNumeroCuenta(numeroCuenta)
                 .map(Cuenta::getSaldo)
                 .orElse(null);
+    }
+
+    private static String resolverUrlLogo(CatalogoProducto producto, String idServicioFallback) {
+        if (producto != null && producto.getUrlLogo() != null && !producto.getUrlLogo().isBlank()) {
+            return producto.getUrlLogo().trim();
+        }
+        String idServicio = (producto != null && producto.getIdServicio() != null && !producto.getIdServicio().isBlank())
+                ? producto.getIdServicio().trim()
+                : (idServicioFallback != null && !idServicioFallback.isBlank() ? idServicioFallback.trim() : null);
+        if (idServicio == null) {
+            return null;
+        }
+        return com.proyecto.servicios.util.LogoServicioResolver.resolverLogo(idServicio);
     }
 
     private static String valorNoVacio(String valor, String defecto) {
@@ -452,6 +469,7 @@ public class TransaccionServiceImpl implements TransaccionService {
                 .idTransaccionProveedor(tx.getIdTxGestoPago() != null ? tx.getIdTxGestoPago() : "N/A")
                 .servicio(servicioNombre)
                 .producto(tx.getNombreProducto())
+                .urlLogo(resolverUrlLogo(prod, tx.getIdServicio()))
                 .referenciaOTelefono(referencia)
                 .monto(tx.getMonto())
                 .saldoDisponible(tx.getSaldoNuevo())

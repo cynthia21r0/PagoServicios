@@ -16,6 +16,7 @@ public interface EmailService {
             String mensaje,
             String servicio,
             String producto,
+            String urlLogo,
             String destinoReferencia,
             String cuentaOrigen,
             LocalDateTime fecha,
