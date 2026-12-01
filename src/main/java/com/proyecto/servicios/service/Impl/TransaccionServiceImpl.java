@@ -419,7 +419,9 @@ public class TransaccionServiceImpl implements TransaccionService {
                 ? tx.getReferencia().trim()
                 : (tx.getTelefono() != null && !tx.getTelefono().isBlank() ? tx.getTelefono().trim() : null);
 
-        String numAuth = limpiarNumAutorizacion(tx.getNumAutorizacion());
+        String numAuth = (tx.getNumAutorizacion() != null && !tx.getNumAutorizacion().isBlank())
+                ? tx.getNumAutorizacion().trim()
+                : null;
         String motivoRechazo = null;
         if (tx.getEstatus() == EstatusTransaccion.RECHAZADA) {
             motivoRechazo = GestoPagoMessageTranslator.traducirRechazo(
@@ -440,17 +442,6 @@ public class TransaccionServiceImpl implements TransaccionService {
                 .codigoProveedor(tx.getCodigoRespuesta())
                 .referencia(referencia)
                 .build();
-    }
-
-    private static String limpiarNumAutorizacion(String valor) {
-        if (valor == null) {
-            return null;
-        }
-        String limpio = valor.trim();
-        if (limpio.isEmpty() || "-1".equals(limpio) || "0".equals(limpio) || "N/A".equalsIgnoreCase(limpio)) {
-            return null;
-        }
-        return limpio;
     }
 
     @Override
@@ -503,8 +494,8 @@ public class TransaccionServiceImpl implements TransaccionService {
                 .titulo(tituloComprobante)
                 .folio(tx.getId())
                 .upc(tx.getUpc())
-                .numeroAutorizacion(limpiarNumAutorizacion(tx.getNumAutorizacion()) != null
-                        ? limpiarNumAutorizacion(tx.getNumAutorizacion()) : "N/A")
+                .numeroAutorizacion(tx.getNumAutorizacion() != null && !tx.getNumAutorizacion().isBlank()
+                        ? tx.getNumAutorizacion().trim() : "N/A")
                 .idTransaccionProveedor(tx.getIdTxGestoPago() != null ? tx.getIdTxGestoPago() : "N/A")
                 .servicio(servicioNombre)
                 .producto(tx.getNombreProducto())
