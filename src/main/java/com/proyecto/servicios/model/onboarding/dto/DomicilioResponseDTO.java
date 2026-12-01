@@ -17,7 +17,9 @@ public class DomicilioResponseDTO {
     private String numeroExterior;
     private String numeroInterior;
     private String colonia;
+    private String localidad;
     private String municipio;
+    private String ciudad;
     private EstadoMexico estado;
     private Integer codigoPostal;
     private Pais pais;

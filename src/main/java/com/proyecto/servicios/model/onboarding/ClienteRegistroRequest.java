@@ -1,7 +1,6 @@
 package com.proyecto.servicios.model.onboarding;
 
 import com.proyecto.servicios.entity.onboarding.catalogos.EstadoCivil;
-import com.proyecto.servicios.entity.onboarding.catalogos.Nacionalidad;
 import com.proyecto.servicios.entity.onboarding.catalogos.Sexo;
 import com.proyecto.servicios.entity.onboarding.catalogos.EstadoMexico;
 import com.proyecto.servicios.entity.onboarding.catalogos.Pais;
@@ -49,9 +48,6 @@ public class ClienteRegistroRequest {
     @NotNull(message = "El sexo es obligatorio")
     private Sexo sexo;
 
-    @NotNull(message = "La nacionalidad es obligatoria")
-    private Nacionalidad nacionalidad;
-
     @NotNull(message = "El estado civil es obligatorio")
     private EstadoCivil estadoCivil;
 
@@ -60,35 +56,35 @@ public class ClienteRegistroRequest {
     @Size(max = 100, message = "El correo electrónico no puede exceder 100 caracteres")
     private String correoElectronico;
 
-    @NotNull(message = "El lada móvil es obligatorio")
-    @Max(value = 999, message = "La lada debe tener máximo 3 dígitos")
-    private Integer ladaMovil;
-
     @NotNull(message = "El teléfono móvil es obligatorio")
     @Min(value = 1000000000L, message = "El teléfono móvil debe tener exactamente 10 dígitos")
     @Max(value = 9999999999L, message = "El teléfono móvil no puede exceder 10 dígitos")
     private Long telefonoMovil;
 
-    @Max(value = 999, message = "La lada alternativa debe tener máximo 3 dígitos")
-    private Integer ladaAlternativo;
-
-    @Min(value = 1000000000L, message = "El teléfono alternativo debe tener exactamente 10 dígitos")
-    @Max(value = 9999999999L, message = "El teléfono alternativo no puede exceder los 10 dígitos")
-    private Long telefonoAlternativo;
-
     @NotBlank(message = "La calle es obligatoria")
+    @Size(max = 50, message = "La calle no puede exceder 50 caracteres")
     private String calle;
 
     @NotBlank(message = "El número exterior es obligatorio")
+    @Size(max = 10, message = "El número exterior no puede exceder 10 caracteres")
     private String numeroExterior;
 
+    @Size(max = 10, message = "El número interior no puede exceder 10 caracteres")
     private String numeroInterior;
 
     @NotBlank(message = "La colonia es obligatoria")
+    @Size(max = 50, message = "La colonia no puede exceder 50 caracteres")
     private String colonia;
 
+    @Size(max = 50, message = "La localidad no puede exceder 50 caracteres")
+    private String localidad;
+
     @NotBlank(message = "El municipio es obligatorio")
+    @Size(max = 50, message = "El municipio no puede exceder 50 caracteres")
     private String municipio;
+
+    @Size(max = 50, message = "La ciudad no puede exceder 50 caracteres")
+    private String ciudad;
 
     @NotNull(message = "El estado es obligatorio")
     private EstadoMexico estado;
@@ -102,10 +98,8 @@ public class ClienteRegistroRequest {
     private Pais pais;
 
     @NotBlank(message = "La ocupación es obligatoria")
+    @Size(max = 30, message = "La ocupación no puede exceder 30 caracteres")
     private String ocupacion;
-
-    @NotBlank(message = "La empresa es obligatoria")
-    private String empresa;
 
     @NotNull(message = "El ingreso mensual es obligatorio")
     @DecimalMin(value = "0.01", message = "El ingreso mensual debe ser mayor a cero")

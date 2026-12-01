@@ -1,7 +1,6 @@
 package com.proyecto.servicios.model.onboarding.dto;
 
 import com.proyecto.servicios.entity.onboarding.catalogos.EstadoCivil;
-import com.proyecto.servicios.entity.onboarding.catalogos.Nacionalidad;
 import com.proyecto.servicios.entity.onboarding.catalogos.Sexo;
 import com.proyecto.servicios.entity.onboarding.catalogos.TipoBaja;
 import lombok.AllArgsConstructor;
@@ -28,15 +27,10 @@ public class ClienteResponseDTO {
     private String curp;
     private String rfc;
     private Sexo sexo;
-    private Nacionalidad nacionalidad;
     private EstadoCivil estadoCivil;
     private String correoElectronico;
-    private Integer ladaMovil;
     private Long telefonoMovil;
-    private Integer ladaAlternativo;
-    private Long telefonoAlternativo;
     private String ocupacion;
-    private String empresa;
     private BigDecimal ingresoMensual;
     private Boolean activo;
     private Boolean bloqueado;

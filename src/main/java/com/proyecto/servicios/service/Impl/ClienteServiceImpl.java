@@ -45,9 +45,13 @@ public class ClienteServiceImpl implements ClienteService {
                 .filter(fecha -> Period.between(fecha, LocalDate.now()).getYears() >= 18)
                 .orElseThrow(() -> new BusinessValidationException("El cliente debe ser mayor de 18 años"));
 
-        validarUnicidad(!clienteRepository.existsByCurp(request.getCurp()), "Ya existe un cliente con la CURP proporcionada");
-        validarUnicidad(!clienteRepository.existsByRfc(request.getRfc()), "Ya existe un cliente con el RFC proporcionado");
-        validarUnicidad(!clienteRepository.existsByCorreoElectronico(request.getCorreoElectronico()), "Ya existe un cliente con el correo electrónico proporcionado");
+        String curpNormalizada = request.getCurp().trim().toUpperCase();
+        String rfcNormalizado = request.getRfc().trim().toUpperCase();
+        String correoNormalizado = request.getCorreoElectronico().trim().toLowerCase();
+
+        validarUnicidad(!clienteRepository.existsByCurpIgnoreCase(curpNormalizada), "Ya existe un cliente con la CURP proporcionada");
+        validarUnicidad(!clienteRepository.existsByRfcIgnoreCase(rfcNormalizado), "Ya existe un cliente con el RFC proporcionado");
+        validarUnicidad(!clienteRepository.existsByCorreoElectronicoIgnoreCase(correoNormalizado), "Ya existe un cliente con el correo electrónico proporcionado");
 
         Cliente cliente = new Cliente();
         cliente.setNombre(request.getNombre());
@@ -55,18 +59,13 @@ public class ClienteServiceImpl implements ClienteService {
         cliente.setApellidoPaterno(request.getApellidoPaterno());
         cliente.setApellidoMaterno(request.getApellidoMaterno());
         cliente.setFechaNacimiento(request.getFechaNacimiento());
-        cliente.setCurp(request.getCurp());
-        cliente.setRfc(request.getRfc());
+        cliente.setCurp(curpNormalizada);
+        cliente.setRfc(rfcNormalizado);
         cliente.setSexo(request.getSexo());
-        cliente.setNacionalidad(request.getNacionalidad());
         cliente.setEstadoCivil(request.getEstadoCivil());
-        cliente.setCorreoElectronico(request.getCorreoElectronico());
-        cliente.setLadaMovil(request.getLadaMovil());
+        cliente.setCorreoElectronico(correoNormalizado);
         cliente.setTelefonoMovil(request.getTelefonoMovil());
-        cliente.setLadaAlternativo(request.getLadaAlternativo());
-        cliente.setTelefonoAlternativo(request.getTelefonoAlternativo());
         cliente.setOcupacion(request.getOcupacion());
-        cliente.setEmpresa(request.getEmpresa());
         cliente.setIngresoMensual(request.getIngresoMensual());
         cliente.setActivo(true);
 
@@ -75,7 +74,9 @@ public class ClienteServiceImpl implements ClienteService {
         domicilio.setNumeroExterior(request.getNumeroExterior());
         domicilio.setNumeroInterior(request.getNumeroInterior());
         domicilio.setColonia(request.getColonia());
+        domicilio.setLocalidad(request.getLocalidad());
         domicilio.setMunicipio(request.getMunicipio());
+        domicilio.setCiudad(request.getCiudad());
         domicilio.setEstado(request.getEstado());
         domicilio.setCodigoPostal(request.getCodigoPostal());
         domicilio.setPais(request.getPais());
@@ -195,15 +196,17 @@ public class ClienteServiceImpl implements ClienteService {
             cliente.setFechaNacimiento(fecha);
         });
         Optional.ofNullable(request.getSexo()).ifPresent(cliente::setSexo);
-        Optional.ofNullable(request.getNacionalidad()).ifPresent(cliente::setNacionalidad);
         Optional.ofNullable(request.getEstadoCivil()).ifPresent(cliente::setEstadoCivil);
-        Optional.ofNullable(request.getCorreoElectronico()).ifPresent(cliente::setCorreoElectronico);
-        Optional.ofNullable(request.getLadaMovil()).ifPresent(cliente::setLadaMovil);
+        Optional.ofNullable(request.getCorreoElectronico()).ifPresent(correo -> {
+            String correoNorm = correo.trim().toLowerCase();
+            validarUnicidad(
+                    !clienteRepository.existsByCorreoElectronicoIgnoreCaseAndIdNot(correoNorm, id),
+                    "Ya existe un cliente con el correo electrónico proporcionado"
+            );
+            cliente.setCorreoElectronico(correoNorm);
+        });
         Optional.ofNullable(request.getTelefonoMovil()).ifPresent(cliente::setTelefonoMovil);
-        Optional.ofNullable(request.getLadaAlternativo()).ifPresent(cliente::setLadaAlternativo);
-        Optional.ofNullable(request.getTelefonoAlternativo()).ifPresent(cliente::setTelefonoAlternativo);
         Optional.ofNullable(request.getOcupacion()).ifPresent(cliente::setOcupacion);
-        Optional.ofNullable(request.getEmpresa()).ifPresent(cliente::setEmpresa);
         Optional.ofNullable(request.getIngresoMensual()).ifPresent(cliente::setIngresoMensual);
 
         Optional.ofNullable(cliente.getDomicilio()).ifPresent(domicilio -> {
@@ -211,7 +214,9 @@ public class ClienteServiceImpl implements ClienteService {
             Optional.ofNullable(request.getNumeroExterior()).ifPresent(domicilio::setNumeroExterior);
             Optional.ofNullable(request.getNumeroInterior()).ifPresent(domicilio::setNumeroInterior);
             Optional.ofNullable(request.getColonia()).ifPresent(domicilio::setColonia);
+            Optional.ofNullable(request.getLocalidad()).ifPresent(domicilio::setLocalidad);
             Optional.ofNullable(request.getMunicipio()).ifPresent(domicilio::setMunicipio);
+            Optional.ofNullable(request.getCiudad()).ifPresent(domicilio::setCiudad);
             Optional.ofNullable(request.getEstado()).ifPresent(domicilio::setEstado);
             Optional.ofNullable(request.getCodigoPostal()).ifPresent(domicilio::setCodigoPostal);
             Optional.ofNullable(request.getPais()).ifPresent(domicilio::setPais);

@@ -13,13 +13,14 @@ public class SecurityProperties {
     private List<String> publicPaths = new ArrayList<>(List.of(
             "/",
             "/auth/login",
+            "/auth/registro",
+            "/auth/verificar-correo",
+            "/auth/verificar-curp",
+            "/auth/verificar-rfc",
             "/auth/2fa/validar",
             "/auth/login-biometrico",
             "/swagger-ui/**",
             "/v3/api-docs/**",
-            "/personas",
-            "/personasActualiza",
-            "/personasElimina",
             "/error"
     ));
 

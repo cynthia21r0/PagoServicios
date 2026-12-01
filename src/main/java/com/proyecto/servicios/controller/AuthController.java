@@ -7,7 +7,6 @@ import com.proyecto.servicios.entity.onboarding.Domicilio;
 import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.entity.onboarding.catalogos.EstadoCivil;
 import com.proyecto.servicios.entity.onboarding.catalogos.EstadoMexico;
-import com.proyecto.servicios.entity.onboarding.catalogos.Nacionalidad;
 import com.proyecto.servicios.entity.onboarding.catalogos.Pais;
 import com.proyecto.servicios.entity.onboarding.catalogos.Sexo;
 import com.proyecto.servicios.exception.DuplicateResourceException;
@@ -308,7 +307,9 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("disponible", false, KEY_MENSAJE, "Correo inválido"));
         }
         String correoNormalizado = correo.trim().toLowerCase();
-        boolean existe = usuarioRepository.existsByCorreo(correoNormalizado);
+        ClienteRepository clienteRepo = obtenerBean(ClienteRepository.class);
+        boolean existe = usuarioRepository.existsByCorreoIgnoreCase(correoNormalizado)
+                || clienteRepo.existsByCorreoElectronicoIgnoreCase(correoNormalizado);
         return ResponseEntity.ok(Map.of(
                 "disponible", !existe,
                 "existe", existe,
@@ -317,14 +318,47 @@ public class AuthController {
         ));
     }
 
+    @GetMapping("/verificar-curp")
+    public ResponseEntity<Map<String, Object>> verificarCurpExiste(@RequestParam("curp") String curp) {
+        if (curp == null || curp.trim().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("disponible", false, KEY_MENSAJE, "CURP inválida"));
+        }
+        String curpNormalizada = curp.trim().toUpperCase();
+        ClienteRepository clienteRepo = obtenerBean(ClienteRepository.class);
+        boolean existe = clienteRepo.existsByCurpIgnoreCase(curpNormalizada);
+        return ResponseEntity.ok(Map.of(
+                "disponible", !existe,
+                "existe", existe,
+                "curp", curpNormalizada,
+                KEY_MENSAJE, existe ? "Ya existe una cuenta registrada con esta CURP" : "CURP disponible"
+        ));
+    }
+
+    @GetMapping("/verificar-rfc")
+    public ResponseEntity<Map<String, Object>> verificarRfcExiste(@RequestParam("rfc") String rfc) {
+        if (rfc == null || rfc.trim().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("disponible", false, KEY_MENSAJE, "RFC inválido"));
+        }
+        String rfcNormalizado = rfc.trim().toUpperCase();
+        ClienteRepository clienteRepo = obtenerBean(ClienteRepository.class);
+        boolean existe = clienteRepo.existsByRfcIgnoreCase(rfcNormalizado);
+        return ResponseEntity.ok(Map.of(
+                "disponible", !existe,
+                "existe", existe,
+                "rfc", rfcNormalizado,
+                KEY_MENSAJE, existe ? "Ya existe una cuenta registrada con este RFC" : "RFC disponible"
+        ));
+    }
+
     @PostMapping("/registro")
     public ResponseEntity<Map<String, Object>> registrarNuevoUsuario(@Valid @RequestBody RegistroRapidoRequest req) {
         String correoNormalizado = req.getCorreo().trim().toLowerCase();
-        if (usuarioRepository.existsByCorreo(correoNormalizado)) {
-            throw new UnauthorizedAccessException("El correo electrónico ya se encuentra registrado");
+        ClienteRepository clienteRepo = obtenerBean(ClienteRepository.class);
+        if (usuarioRepository.existsByCorreoIgnoreCase(correoNormalizado)
+                || clienteRepo.existsByCorreoElectronicoIgnoreCase(correoNormalizado)) {
+            throw new DuplicateResourceException("El correo electrónico ya se encuentra registrado");
         }
 
-        ClienteRepository clienteRepo = obtenerBean(ClienteRepository.class);
         String curpUpper = req.getCurp().trim().toUpperCase();
         String rfcUpper = req.getRfc().trim().toUpperCase();
         validarUnicidadCliente(clienteRepo, curpUpper, rfcUpper);
@@ -433,10 +467,10 @@ public class AuthController {
     }
 
     private void validarUnicidadCliente(ClienteRepository clienteRepo, String curpUpper, String rfcUpper) {
-        if (clienteRepo.existsByCurp(curpUpper)) {
+        if (clienteRepo.existsByCurpIgnoreCase(curpUpper)) {
             throw new DuplicateResourceException("Ya existe un cliente registrado con la CURP proporcionada");
         }
-        if (clienteRepo.existsByRfc(rfcUpper)) {
+        if (clienteRepo.existsByRfcIgnoreCase(rfcUpper)) {
             throw new DuplicateResourceException("Ya existe un cliente registrado con el RFC proporcionado");
         }
     }
@@ -449,16 +483,13 @@ public class AuthController {
         cliente.setApellidoMaterno(req.getApellidoMaterno().trim());
         cliente.setCorreoElectronico(correoNormalizado);
         cliente.setTelefonoMovil(Long.parseLong(req.getTelefono().trim()));
-        cliente.setLadaMovil(52);
         cliente.setActivo(true);
         cliente.setCurp(curpUpper);
         cliente.setRfc(rfcUpper);
         cliente.setFechaNacimiento(req.getFechaNacimiento());
         cliente.setSexo(parsearSexo(req.getSexo()));
-        cliente.setNacionalidad(Nacionalidad.MEXICANA);
         cliente.setEstadoCivil(parsearEstadoCivil(req.getEstadoCivil()));
         cliente.setOcupacion(valorConDefecto(req.getOcupacion(), "Empleado"));
-        cliente.setEmpresa("Sector Privado");
         cliente.setIngresoMensual(obtenerIngresoMensual(req.getIngresoMensual()));
         cliente.setDomicilio(construirDomicilio(req, cliente));
         return cliente;
@@ -471,11 +502,31 @@ public class AuthController {
         dom.setNumeroExterior(req.getNumeroExterior().trim());
         dom.setNumeroInterior(valorOpcional(req.getNumeroInterior()));
         dom.setColonia(req.getColonia().trim());
+        dom.setLocalidad(valorOpcional(req.getLocalidad()));
         dom.setMunicipio(req.getMunicipio().trim());
+        dom.setCiudad(valorOpcional(req.getCiudad()));
         dom.setEstado(parsearEstadoMexico(req.getEstado()));
         dom.setCodigoPostal(req.getCodigoPostal());
-        dom.setPais(Pais.MEXICO);
+        dom.setPais(parsearPais(req.getPais()));
         return dom;
+    }
+
+    private Pais parsearPais(String pais) {
+        if (pais == null || pais.isBlank()) {
+            return Pais.MEXICO;
+        }
+        String norm = pais.trim().toUpperCase()
+                .replace("É", "E")
+                .replace("Á", "A")
+                .replace("Í", "I")
+                .replace("Ó", "O")
+                .replace("Ú", "U")
+                .replace(" ", "_");
+        try {
+            return Pais.valueOf(norm);
+        } catch (IllegalArgumentException ex) {
+            return Pais.MEXICO;
+        }
     }
 
     private String valorOpcional(String valor) {

@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 
 @Entity
 @Table(name = "cuentas", indexes = {
-        @Index(name = "idx_cuenta_numero", columnList = "numero_cuenta"),
+        @Index(name = "idx_cuentas_cliente", columnList = "cliente_id"),
         @Index(name = "idx_cuenta_estatus", columnList = "estatus")
 })
 @org.hibernate.annotations.Check(constraints = "saldo >= 0")
@@ -26,7 +26,7 @@ public class Cuenta {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private Cliente cliente;
 
-    @Column(name = "numero_cuenta", nullable = false, unique = true, columnDefinition = "TEXT")
+    @Column(name = "numero_cuenta", nullable = false, unique = true, length = 50)
     private String numeroCuenta;
 
     @Column(nullable = false, precision = 15, scale = 2)

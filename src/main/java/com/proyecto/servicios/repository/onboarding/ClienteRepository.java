@@ -41,6 +41,10 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long>, JpaSpec
     List<Cliente> findByFechaCreacionBetween(OffsetDateTime start, OffsetDateTime end);
 
     boolean existsByCurp(String curp);
+    boolean existsByCurpIgnoreCase(String curp);
     boolean existsByRfc(String rfc);
+    boolean existsByRfcIgnoreCase(String rfc);
     boolean existsByCorreoElectronico(String correoElectronico);
+    boolean existsByCorreoElectronicoIgnoreCase(String correoElectronico);
+    boolean existsByCorreoElectronicoIgnoreCaseAndIdNot(String correoElectronico, Long id);
 }
