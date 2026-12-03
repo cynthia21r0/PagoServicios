@@ -25,4 +25,7 @@ public class TransaccionHistorialDTO {
     private String motivoRechazo;
     private String codigoProveedor;
     private String referencia;
+    private String servicio;
+    private String leyenda;
+    private String urlLogo;
 }

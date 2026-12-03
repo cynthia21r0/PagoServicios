@@ -113,7 +113,7 @@ public class EmailServiceImpl implements EmailService {
         if (!"N/A".equals(upcTexto)) {
             plano.append("Folio UPC: ").append(upcTexto).append("\n");
         }
-        plano.append("\nDudas y aclaraciones:\n").append(leyendaTexto).append("\n\n");
+        plano.append("\n").append(leyendaTexto).append("\n\n");
         plano.append("Este es un mensaje automático, por favor no respondas a este correo.\n");
         plano.append("© 2026 GestoPago. Todos los derechos reservados.");
 
@@ -403,7 +403,6 @@ public class EmailServiceImpl implements EmailService {
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                             <tr>
                               <td style="background-color:{{COLOR_ACLARACION_BG}}; border:1px solid {{COLOR_ACLARACION_BORDER}}; border-radius:12px; padding:16px 18px;">
-                                <div style="font-size:13px; font-weight:700; color:{{COLOR_ACLARACION_TEXT}}; margin-bottom:6px;">Dudas y aclaraciones:</div>
                                 <p style="margin:0; font-size:13px; line-height:1.55; color:{{COLOR_ACLARACION_TEXT}};">{{LEYENDA}}</p>
                               </td>
                             </tr>

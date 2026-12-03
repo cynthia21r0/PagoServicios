@@ -33,10 +33,13 @@ public class CatalogoServiceImpl implements CatalogoService {
 
     private static final String RUTA_CATALOGO_JSON = "catalogo_productos.json";
     private static final List<String> COLECCIONES_CATALOGO = List.of("cat_products", "catalogo_productos");
+    private static final long CACHE_TTL_MS = 10L * 60L * 1000L;
 
     private final CatalogoProductoRepository catalogoProductoRepository;
     private final MongoTemplate mongoTemplate;
     private final List<CatalogoProducto> catalogoJsonRespaldo;
+    private volatile List<CatalogoProducto> cacheCatalogo = Collections.emptyList();
+    private volatile long cacheExpiraEnMs = 0L;
 
     @Autowired
     public CatalogoServiceImpl(CatalogoProductoRepository catalogoProductoRepository,
@@ -83,10 +86,27 @@ public class CatalogoServiceImpl implements CatalogoService {
     @Override
     public List<CatalogoProducto> obtenerCatalogo() {
         try {
-            List<CatalogoProducto> lista = mongoTemplate != null
-                    ? leerCatalogoDesdeColecciones()
-                    : catalogoProductoRepository.findAll();
+            if (mongoTemplate != null) {
+                long ahora = System.currentTimeMillis();
+                List<CatalogoProducto> enCache = cacheCatalogo;
+                if (!enCache.isEmpty() && ahora < cacheExpiraEnMs) {
+                    return enCache;
+                }
+                List<CatalogoProducto> lista = leerCatalogoDesdeColecciones();
+                if (lista.isEmpty() && !catalogoJsonRespaldo.isEmpty()) {
+                    log.warn("Las colecciones de catalogo en MongoDB estan vacias; usando respaldo JSON local");
+                    return catalogoJsonRespaldo;
+                }
+                for (CatalogoProducto prod : lista) {
+                    asegurarUrlLogo(prod);
+                }
+                List<CatalogoProducto> inmutable = Collections.unmodifiableList(lista);
+                cacheCatalogo = inmutable;
+                cacheExpiraEnMs = ahora + CACHE_TTL_MS;
+                return inmutable;
+            }
 
+            List<CatalogoProducto> lista = catalogoProductoRepository.findAll();
             if (lista.isEmpty() && !catalogoJsonRespaldo.isEmpty()) {
                 log.warn("Las colecciones de catalogo en MongoDB estan vacias; usando respaldo JSON local");
                 return catalogoJsonRespaldo;
@@ -111,6 +131,10 @@ public class CatalogoServiceImpl implements CatalogoService {
         String serv = idServicio.trim();
         try {
             if (mongoTemplate != null) {
+                Optional<CatalogoProducto> desdeCache = buscarEnListaPorProductoYServicio(obtenerCatalogo(), prod, serv);
+                if (desdeCache.isPresent()) {
+                    return desdeCache;
+                }
                 return buscarEnColeccionesPorProductoYServicio(prod, serv);
             }
             Optional<CatalogoProducto> encontrado = catalogoProductoRepository.findByIdProductoAndIdServicio(prod, serv);
@@ -118,10 +142,7 @@ public class CatalogoServiceImpl implements CatalogoService {
             return encontrado;
         } catch (Exception ex) {
             log.warn("Error consultando producto en MongoDB ({}); buscando en respaldo JSON local", ex.getMessage());
-            return catalogoJsonRespaldo.stream()
-                    .filter(p -> Objects.equals(prod, normalizar(p.getIdProducto()))
-                            && Objects.equals(serv, normalizar(p.getIdServicio())))
-                    .findFirst();
+            return buscarEnListaPorProductoYServicio(catalogoJsonRespaldo, prod, serv);
         }
     }
 
@@ -133,6 +154,10 @@ public class CatalogoServiceImpl implements CatalogoService {
         String serv = idServicio.trim();
         try {
             if (mongoTemplate != null) {
+                Optional<CatalogoProducto> desdeCache = buscarEnListaPorIdServicio(obtenerCatalogo(), serv);
+                if (desdeCache.isPresent()) {
+                    return desdeCache;
+                }
                 return buscarEnColeccionesPorIdServicio(serv);
             }
             Optional<CatalogoProducto> encontrado = catalogoProductoRepository.findFirstByIdServicio(serv);
@@ -140,10 +165,23 @@ public class CatalogoServiceImpl implements CatalogoService {
             return encontrado;
         } catch (Exception ex) {
             log.warn("Error consultando servicio en MongoDB ({}); buscando en respaldo JSON local", ex.getMessage());
-            return catalogoJsonRespaldo.stream()
-                    .filter(p -> Objects.equals(serv, normalizar(p.getIdServicio())))
-                    .findFirst();
+            return buscarEnListaPorIdServicio(catalogoJsonRespaldo, serv);
         }
+    }
+
+    private static Optional<CatalogoProducto> buscarEnListaPorProductoYServicio(
+            List<CatalogoProducto> lista, String prod, String serv) {
+        return lista.stream()
+                .filter(p -> Objects.equals(prod, normalizar(p.getIdProducto()))
+                        && Objects.equals(serv, normalizar(p.getIdServicio())))
+                .findFirst();
+    }
+
+    private static Optional<CatalogoProducto> buscarEnListaPorIdServicio(
+            List<CatalogoProducto> lista, String serv) {
+        return lista.stream()
+                .filter(p -> Objects.equals(serv, normalizar(p.getIdServicio())))
+                .findFirst();
     }
 
     private List<CatalogoProducto> leerCatalogoDesdeColecciones() {

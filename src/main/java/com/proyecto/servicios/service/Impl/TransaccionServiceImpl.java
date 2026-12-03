@@ -225,7 +225,7 @@ public class TransaccionServiceImpl implements TransaccionService {
                 : transaccionRepository.findByNumeroCuentaOrderByFechaCreacionDesc(
                         request.getNumeroCuenta(), pageable);
         return registros.stream()
-                .map(TransaccionServiceImpl::aHistorial)
+                .map(this::aHistorial)
                 .toList();
     }
 
@@ -414,7 +414,7 @@ public class TransaccionServiceImpl implements TransaccionService {
         };
     }
 
-    private static TransaccionHistorialDTO aHistorial(Transaccion tx) {
+    private TransaccionHistorialDTO aHistorial(Transaccion tx) {
         String referencia = (tx.getReferencia() != null && !tx.getReferencia().isBlank())
                 ? tx.getReferencia().trim()
                 : (tx.getTelefono() != null && !tx.getTelefono().isBlank() ? tx.getTelefono().trim() : null);
@@ -430,6 +430,10 @@ public class TransaccionServiceImpl implements TransaccionService {
             motivoRechazo = GestoPagoMessageTranslator.traducirNoEnviado(tx.getMensajeRespuesta());
         }
 
+        CatalogoProducto prod = buscarProductoEnCatalogo(tx.getIdProducto(), tx.getIdServicio())
+                .or(() -> catalogoService != null ? catalogoService.buscarPorIdServicio(tx.getIdServicio()) : Optional.empty())
+                .orElse(null);
+
         return TransaccionHistorialDTO.builder()
                 .folioTransaccion(tx.getId())
                 .upc(tx.getUpc())
@@ -441,6 +445,9 @@ public class TransaccionServiceImpl implements TransaccionService {
                 .motivoRechazo(motivoRechazo)
                 .codigoProveedor(tx.getCodigoRespuesta())
                 .referencia(referencia)
+                .servicio(prod != null ? prod.getServicio() : null)
+                .leyenda(prod != null ? prod.getLegend() : null)
+                .urlLogo(resolverUrlLogo(prod, tx.getIdServicio()))
                 .build();
     }
 
